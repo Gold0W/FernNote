@@ -318,8 +318,52 @@ async function showEmpty() {
   persist();
 }
 
+// ---------- app-level undo for files + folders (Ctrl+Z / Ctrl+Y) ----------
+// Editor text keeps its own (TipTap) undo; this stack covers note and
+// folder operations: create/delete note, delete/rename/create folder.
+// New actions clear the redo stack. Runners suspend recording so
+// undo/redo never record themselves.
+let undoStack = [];
+let redoStack = [];
+let historySuspended = false;
+function pushHistory(entry) {
+  if (historySuspended) return;
+  undoStack.push(entry);
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack = [];
+}
+function snapNote(n) { return JSON.parse(JSON.stringify(n)); }
+async function reopenAfterRestore(preferId, fallbackId) {
+  if (preferId && byId(preferId)) { await openNote(preferId); return; }
+  if (fallbackId && byId(fallbackId)) { await openNote(fallbackId); return; }
+  renderTree();
+}
+async function appUndo() {
+  const e = undoStack.pop();
+  if (!e) { flashNote('Nothing to undo', true); return; }
+  historySuspended = true;
+  try { await e.undo(); } finally { historySuspended = false; }
+  redoStack.push(e);
+  flashNote('Undid: ' + e.label, true);
+}
+async function appRedo() {
+  const e = redoStack.pop();
+  if (!e) { flashNote('Nothing to redo', true); return; }
+  historySuspended = true;
+  try { await e.redo(); } finally { historySuspended = false; }
+  undoStack.push(e);
+  flashNote('Redid: ' + e.label, true);
+}
+
 async function removeNotes(ids) {
   const gone = new Set(ids);
+  const removed = [];
+  notes.forEach((n, i) => { if (gone.has(n.id)) removed.push({ note: snapNote(n), index: i }); });
+  if (removed.length === 0) return;
+  const tabsBefore = openTabs.slice();
+  const activeBefore = activeId;
+  const activeGone = gone.has(activeBefore);
+  const firstRestored = removed.slice().sort((a, b) => a.index - b.index)[0].note.id;
   notes = notes.filter((n) => !gone.has(n.id));
   openTabs = openTabs.filter((x) => !gone.has(x));
   if (selection.kind === 'notes' && selection.ids.some((x) => gone.has(x))) clearSelection();
@@ -329,25 +373,73 @@ async function removeNotes(ids) {
     else if (notes.length > 0) await openNote(sortedNotes()[0].id);
     else await showEmpty();
   } else renderTree();
+  pushHistory({
+    label: removed.length === 1 ? `delete note "${removed[0].note.title || 'Untitled'}"` : `delete ${removed.length} notes`,
+    undo: async () => {
+      const rs = removed.slice().sort((a, b) => a.index - b.index);
+      for (const r of rs) notes.splice(Math.min(r.index, notes.length), 0, snapNote(r.note));
+      openTabs = tabsBefore.filter((x) => byId(x));
+      await persist();
+      await reopenAfterRestore(activeGone ? firstRestored : activeBefore, firstRestored);
+    },
+    redo: async () => { await removeNotes(removed.map((r) => r.note.id)); }
+  });
+  if (!historySuspended) flashNote(removed.length === 1 ? 'Note deleted — Ctrl+Z to undo' : `${removed.length} notes deleted — Ctrl+Z to undo`, true);
 }
 
 async function removeFolders(names) {
-  // Folders are just labels: removing one never deletes notes.
-  // Notes that lived in it become ungrouped and keep working at the top level.
+  // Folders take their notes with them. Undo restores both.
   const goneFolders = new Set(names);
-  let unfiled = 0;
-  for (const n of notes) {
-    if (goneFolders.has(folderOf(n))) { n.folder = null; n.updatedAt = Date.now(); unfiled++; }
-  }
+  const removedNotes = [];
+  notes.forEach((n, i) => { if (goneFolders.has(folderOf(n))) removedNotes.push({ note: snapNote(n), index: i }); });
   const p = activeProject();
+  const foldersBefore = (p && Array.isArray(p.folders)) ? p.folders.slice() : null;
+  const orderBefore = folderOrder.slice();
+  const collapsedBefore = [...collapsed];
+  const tabsBefore = openTabs.slice();
+  const activeBefore = activeId;
+  const firstRestored = removedNotes.length > 0
+    ? removedNotes.slice().sort((a, b) => a.index - b.index)[0].note.id : null;
+  notes = notes.filter((n) => !goneFolders.has(folderOf(n)));
+  openTabs = openTabs.filter((x) => byId(x));
   if (p && Array.isArray(p.folders)) p.folders = p.folders.filter((f) => !goneFolders.has(f));
   folderOrder = folderOrder.filter((f) => !goneFolders.has(f));
   for (const f of goneFolders) collapsed.delete(f);
   if (selection.kind === 'folders') clearSelection();
   if (renamingFolder && goneFolders.has(renamingFolder)) renamingFolder = null;
   await persist();
-  renderTree();
-  if (unfiled > 0) flashNote(`Folder removed — ${unfiled} note${unfiled === 1 ? '' : 's'} moved out`, true);
+  if (!byId(activeId)) {
+    if (openTabs.length > 0) await openNote(openTabs[openTabs.length - 1]);
+    else if (notes.length > 0) await openNote(sortedNotes()[0].id);
+    else await showEmpty();
+  } else renderTree();
+  const nn = removedNotes.length;
+  const label = names.length === 1
+    ? `delete folder "${names[0]}" (${nn} note${nn === 1 ? '' : 's'})`
+    : `delete ${names.length} folders (${nn} note${nn === 1 ? '' : 's'})`;
+  pushHistory({
+    label,
+    undo: async () => {
+      const pp = activeProject();
+      if (pp && foldersBefore) pp.folders = foldersBefore.slice();
+      folderOrder = orderBefore.slice();
+      collapsed = new Set(collapsedBefore);
+      const rs = removedNotes.slice().sort((a, b) => a.index - b.index);
+      for (const r of rs) notes.splice(Math.min(r.index, notes.length), 0, snapNote(r.note));
+      openTabs = tabsBefore.filter((x) => byId(x));
+      if (selection.kind === 'folders') clearSelection();
+      await persist();
+      if (!byId(activeId)) {
+        if (openTabs.length > 0) await openNote(openTabs[openTabs.length - 1]);
+        else if (notes.length > 0) await openNote(sortedNotes()[0].id);
+        else await showEmpty();
+      } else renderTree();
+    },
+    redo: async () => { await removeFolders(names.slice ? names.slice() : [...names]); }
+  });
+  if (!historySuspended) flashNote(nn === 0
+    ? 'Folder deleted (it was empty) — Ctrl+Z to undo'
+    : `Folder deleted — ${nn} note${nn === 1 ? '' : 's'} deleted too — Ctrl+Z to undo`, true);
 }
 
 async function renameNote(id) {
@@ -383,13 +475,47 @@ async function newFolder() {
   anchor = { kind: 'folders', id: name };
   await persist();
   renderTree();
+  pushHistory({
+    label: `create folder "${name}"`,
+    undo: async () => {
+      if (notes.some((n) => folderOf(n) === name)) {
+        flashNote('Folder is no longer empty — delete it from the menu if you still want it gone', true);
+        return;
+      }
+      const p = activeProject();
+      if (p && Array.isArray(p.folders)) p.folders = p.folders.filter((f) => f !== name);
+      folderOrder = folderOrder.filter((f) => f !== name);
+      collapsed.delete(name);
+      if (selection.kind === 'folders') clearSelection();
+      await persist();
+      renderTree();
+    },
+    redo: async () => {
+      const taken = new Set([
+        ...notes.map((n) => folderOf(n)).filter(Boolean),
+        ...((activeProject() && activeProject().folders) || [])
+      ]);
+      if (taken.has(name)) { flashNote('A folder with that name already exists', true); return; }
+      const p = activeProject();
+      if (p) {
+        if (!Array.isArray(p.folders)) p.folders = [];
+        p.folders.push(name);
+      }
+      if (!folderOrder.includes(name)) folderOrder.push(name);
+      collapsed.add(name);
+      selection = { kind: 'folders', ids: [name] };
+      anchor = { kind: 'folders', id: name };
+      await persist();
+      renderTree();
+    }
+  });
   flashNote(`Folder "${name}" created — right-click it to rename`, true);
 }
 
-async function renameFolder(oldName, newName) {
+async function applyFolderRename(oldName, newName) {
   renamingFolder = null;
   const clean = cleanFolder(newName);
-  if (!clean || clean === oldName) { renderTree(); return; }
+  if (!clean || clean === oldName) { renderTree(); return null; }
   const p = activeProject();
   const taken = new Set([
     ...notes.map((n) => folderOf(n)).filter((f) => f !== oldName),
@@ -398,7 +524,7 @@ async function renameFolder(oldName, newName) {
   if (taken.has(clean)) {
     flashNote('A folder with that name already exists', true);
     renderTree();
-    return;
+    return null;
   }
   for (const n of notes) if (folderOf(n) === oldName) { n.folder = clean; n.updatedAt = Date.now(); }
   if (p && Array.isArray(p.folders)) {
@@ -412,6 +538,19 @@ async function renameFolder(oldName, newName) {
   if (anchor && anchor.kind === 'folders' && anchor.id === oldName) anchor.id = clean;
   await persist();
   renderTree();
+  return clean;
+}
+
+// Folder renames carry the notes with them (see applyFolderRename) and are undoable.
+async function renameFolder(oldName, newName) {
+  const clean = await applyFolderRename(oldName, newName);
+  if (!clean) return;
+  pushHistory({
+    label: `rename folder to "${clean}"`,
+    undo: async () => { await applyFolderRename(clean, oldName); },
+    redo: async () => { await applyFolderRename(oldName, clean); }
+  });
+  if (!historySuspended) flashNote('Folder renamed — Ctrl+Z to undo', true);
 }
 
 function noteMenu(n) {
@@ -436,10 +575,16 @@ function noteMenu(n) {
 
 function folderMenu(f) {
   const multi = selection.kind === 'folders' && selection.ids.length > 1 && selection.ids.includes(f);
+  const countInside = (names) => {
+    const s = new Set(names);
+    return notes.filter((n) => s.has(folderOf(n))).length;
+  };
   if (multi) {
     const k = selection.ids.length;
-    return [{ label: `Remove ${k} folders (keeps notes)`, danger: true, action: () => removeFolders(selection.ids.slice()) }];
+    const nk = countInside(selection.ids);
+    return [{ label: `Delete ${k} folders (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders(selection.ids.slice()) }];
   }
+  const nk = countInside([f]);
   return [
     { label: 'New note here', action: () => { collapsed.delete(f); createNote(f, false); } },
     { label: 'Rename', action: () => { renamingFolder = f; renderTree(); } },
@@ -449,7 +594,7 @@ function folderMenu(f) {
       renderTree();
     }},
     { sep: true },
-    { label: 'Remove folder (keeps notes)', danger: true, action: () => removeFolders([f]) }
+    { label: `Delete folder (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders([f]) }
   ];
 }
 
@@ -3148,6 +3293,20 @@ async function createNote(folder, silent) {
   await persist();
   await openNote(note.id);
   if (!silent) $('docTitle').select();
+  const created = snapNote(note);
+  pushHistory({
+    label: 'create note',
+    undo: async () => { await removeNotes([created.id]); },
+    redo: async () => {
+      if (!byId(created.id)) {
+        notes.push(snapNote(created));
+        selection = { kind: 'notes', ids: [created.id] };
+        anchor = { kind: 'notes', id: created.id };
+        await persist();
+        await openNote(created.id);
+      } else renderTree();
+    }
+  });
 }
 
 const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
@@ -4464,6 +4623,17 @@ async function boot() {
       }
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); persist(); }
+    // App-level undo/redo for files + folders. Skipped inside text fields
+    // and the editor so native/TipTap undo keeps working there.
+    if ((e.ctrlKey || e.metaKey)) {
+      const t = e.target;
+      const editable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      if (!editable) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) { e.preventDefault(); appUndo(); }
+        else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); appRedo(); }
+      }
+    }
   });
 
   $('rbCopy').addEventListener('click', async () => {
