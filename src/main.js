@@ -727,8 +727,8 @@ function renderTree() {
   }
 
   for (const f of names) {
-    const items = groups.get(f).slice().sort(byOrder).filter(matchQ);
-    const total = groups.get(f).length;
+    const items = (groups.get(f) || []).slice().sort(byOrder).filter(matchQ);
+    const total = (groups.get(f) || []).length;
     if (q && items.length === 0) continue;
     viewNotes[f] = items.map((n) => n.id);
 
@@ -4285,6 +4285,7 @@ async function boot() {
     if (!Array.isArray(p.notes)) p.notes = [];
     if (!Array.isArray(p.tabs)) p.tabs = [];
     if (!Array.isArray(p.collapsed)) p.collapsed = [];
+    else p.collapsed = p.collapsed.filter((f) => !!f);
     if (!Array.isArray(p.folders)) p.folders = [];
     if (!p.room) p.room = genCode();
     if (!p.roomKey) p.roomKey = genSecret();
@@ -4387,7 +4388,8 @@ async function boot() {
   $('toolNew').addEventListener('click', () => createNote(null, false));
   $('toolFolder').addEventListener('click', newFolder);
   $('toolCollapse').addEventListener('click', () => {
-    const all = [...new Set(notes.map(folderOf))];
+    const p = activeProject();
+    const all = [...new Set([...notes.map(folderOf).filter(Boolean), ...((p && p.folders) || [])])];
     const anyOpen = all.some((f) => !collapsed.has(f));
     collapsed = new Set(anyOpen ? all : []);
     persist();
