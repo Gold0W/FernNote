@@ -108,7 +108,7 @@ function codeBlocksInRange(state, from, to) {
 
 let toastTimer = null;
 let lastToast = 0;
-function flashNote(text, force) {
+function flashNote(text, force, ms) {
   const now = Date.now();
   if (!force && now - lastToast < 3000) return;
   lastToast = now;
@@ -121,7 +121,7 @@ function flashNote(text, force) {
   el.textContent = text;
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms || 2600);
 }
 
 // Right-click menu for a code block: copy, or remove (with line-count guard).
@@ -4635,11 +4635,21 @@ async function boot() {
     rzT = setTimeout(() => { try { void document.body.offsetHeight; } catch (e) { /* ignore */ } }, 200);
   });
   let lastErrToast = 0;
-  window.addEventListener('error', () => {
+  window.addEventListener('error', (e) => {
     const now = Date.now();
     if (now - lastErrToast < 15000) return;
     lastErrToast = now;
-    try { flashNote('Something glitched — press Esc if anything looks stuck'); } catch (e) { /* ignore */ }
+    try {
+      const msg = String((e && e.message) || 'unknown error');
+      let stack = '';
+      try { stack = e && e.error && e.error.stack ? String(e.error.stack).slice(0, 500) : ''; } catch (err) { /* no stack */ }
+      try { console.error('[unhandled diagnostic]', msg, stack); } catch (err) { /* logging only */ }
+      try {
+        settings.lastError = { msg: msg.slice(0, 200), stack, at: Date.now() };
+        persistSettings();
+      } catch (err) { /* diagnostic only */ }
+      flashNote('Glitch: ' + msg.slice(0, 120) + ' — press Esc if anything looks stuck', true, 6000);
+    } catch (err) { /* ignore */ }
   });
   const first = byId(openTabs[openTabs.length - 1]) || sortedNotes()[0];
   if (first) await openNote(first.id);
