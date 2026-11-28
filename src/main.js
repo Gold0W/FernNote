@@ -370,7 +370,7 @@ async function newFolder() {
     p.folders.push(name);
   }
   if (!folderOrder.includes(name)) folderOrder.push(name);
-  collapsed.delete(name);
+  collapsed.add(name);
   selection = { kind: 'folders', ids: [name] };
   anchor = { kind: 'folders', id: name };
   await persist();
