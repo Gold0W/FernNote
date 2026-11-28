@@ -9,6 +9,9 @@ dist/
 *.neustorage
 token_probe.txt
 
+# share-ready zips (regenerate with `npm run release`)
+release/
+
 # logs and editor noise
 *.log
 neutralinojs.log

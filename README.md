@@ -16,6 +16,11 @@ folder. First launch needs WebView2, which ships with Windows 10/11.
 No installer, no admin rights, no account. Everything is stored on your
 computer; sync is peer-to-peer.
 
+Double-click `Start PlainNotes.cmd` in the project folder for a shortcut,
+or grab `release/PlainNotes-win64.zip` (`npm run release` builds it) —
+unzip anywhere and double-click the exe inside. Keep all files in the
+folder together.
+
 ## What you get
 
 - **Rich text, minimal chrome** — bold / italic / underline / strike, H1–H3,

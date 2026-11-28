@@ -9,6 +9,7 @@
     "neu": "neu",
     "predist": "node scripts/copy-neutralino-client.cjs",
     "dist": "node scripts/build-safe.cjs",
+    "release": "node scripts/make-release.cjs",
     "f2f": "node f2f/relay.cjs",
     "f2f:test": "node f2f/test-relay.cjs",
     "audit": "node scripts/audit-wide.cjs"

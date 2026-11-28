@@ -73,11 +73,11 @@ input[type="text"], .tiptap { user-select: text; -webkit-user-select: text; }
   padding: 12px 10px;
   gap: 10px;
 }
-.brand { display: flex; gap: 8px; align-items: center; padding: 2px 4px 4px; }
+.brand { display: flex; gap: 6px; align-items: center; padding: 2px 4px 4px; }
 .brand-icon { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; }
-.create-btn { display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-soft); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 8px; cursor: pointer; transition: background var(--ease), border-color var(--ease); white-space: nowrap; }
+.create-btn { display: inline-flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-soft); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 7px; border-radius: 8px; cursor: pointer; transition: background var(--ease), border-color var(--ease); white-space: nowrap; flex-shrink: 0; }
 .create-btn:hover { background: var(--hover); border-color: rgba(255, 255, 255, 0.12); }
-.create-btn svg { width: 15px; height: 15px; }
+.create-btn svg { width: 14px; height: 14px; }
 .create-btn .plus { stroke: var(--accent); }
 .side-tools { display: flex; gap: 1px; margin-left: auto; }
 .tool {
