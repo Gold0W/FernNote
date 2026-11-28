@@ -1,0 +1,47 @@
+{
+  "voice": "en-US-AriaNeural",
+  "segments": [
+    {
+      "id": "01-hook",
+      "file": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\01-hook.mp3",
+      "start": 0.0,
+      "end": 6.74,
+      "duration": 6.74,
+      "text": "Meet PlainNotes. The notes app that lives on your computer, not in someone else's cloud."
+    },
+    {
+      "id": "02-write",
+      "file": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\02-write.mp3",
+      "start": 7.34,
+      "end": 15.91,
+      "duration": 8.57,
+      "text": "Folders, tabs, and instant search. Everything saves as you type, and it all works offline, because it's yours."
+    },
+    {
+      "id": "03-together",
+      "file": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\03-together.mp3",
+      "start": 16.51,
+      "end": 25.75,
+      "duration": 9.24,
+      "text": "Hit one button to sync with a friend. Your own relay introduces you, a password locks the room, and you see each other's cursors live."
+    },
+    {
+      "id": "04-power",
+      "file": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\04-power.mp3",
+      "start": 26.35,
+      "end": 34.87,
+      "duration": 8.52,
+      "text": "Code blocks with real diagnostics, and an advanced tier that calls out loose comparisons, bare excepts, and unused imports."
+    },
+    {
+      "id": "05-close",
+      "file": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\05-close.mp3",
+      "start": 35.47,
+      "end": 43.85,
+      "duration": 8.38,
+      "text": "PlainNotes. Your notes, your machine, your friends. Free, local-first, and ready when you are."
+    }
+  ],
+  "duration": 43.85,
+  "combined": "C:\\Users\\bliks\\.vscode\\Folders\\AI notebook online\\promo video\\promo vid 1\\voiceover\\voiceover.wav"
+}
