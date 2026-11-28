@@ -1,0 +1,43 @@
+{
+  "name": "plainnotes",
+  "version": "1.0.0",
+  "description": "PlainNotes — a tiny local-first desktop notes app with realtime P2P collaboration",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "neu": "neu",
+    "predist": "node scripts/copy-neutralino-client.cjs",
+    "dist": "node scripts/build-safe.cjs",
+    "f2f": "node f2f/relay.cjs",
+    "f2f:test": "node f2f/test-relay.cjs",
+    "audit": "node scripts/audit-wide.cjs"
+  },
+  "keywords": ["notes", "collaboration", "neutralino", "yjs", "tiptap"],
+  "author": "PlainNotes",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@neutralinojs/neu": "^11.8.0",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@neutralinojs/lib": "^6.10.0",
+    "@tiptap/core": "^2.27.3",
+    "@tiptap/extension-character-count": "^2.27.3",
+    "@tiptap/extension-code-block-lowlight": "^2.27.3",
+    "@tiptap/extension-collaboration": "^2.27.3",
+    "@tiptap/extension-collaboration-cursor": "^2.26.2",
+    "@tiptap/extension-link": "^2.27.3",
+    "@tiptap/extension-placeholder": "^2.27.3",
+    "@tiptap/extension-task-item": "^2.27.3",
+    "@tiptap/extension-task-list": "^2.27.3",
+    "@tiptap/extension-underline": "^2.27.3",
+    "@tiptap/starter-kit": "^2.27.3",
+    "lowlight": "^2.9.0",
+    "y-indexeddb": "^9.0.12",
+    "y-prosemirror": "^1.3.7",
+    "y-webrtc": "^10.3.0",
+    "yjs": "^13.6.33"
+  }
+}

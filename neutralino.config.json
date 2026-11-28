@@ -1,0 +1,42 @@
+{
+  "applicationId": "js.neutralino.plainnotes",
+  "version": "1.0.0",
+  "defaultMode": "window",
+  "port": 0,
+  "documentRoot": "/dist/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "tokenSecurity": "none",
+  "nativeAllowList": [
+    "storage.getData",
+    "storage.setData",
+    "filesystem.getStats",
+    "filesystem.createDirectory",
+    "filesystem.writeFile",
+    "os.getPath",
+    "os.showFolderDialog",
+    "os.open",
+    "window.show",
+    "window.focus"
+  ],
+  "modes": {
+    "window": {
+      "title": "PlainNotes",
+      "width": 1180,
+      "height": 760,
+      "minWidth": 900,
+      "minHeight": 560,
+      "center": true,
+      "icon": "/dist/icon.png"
+    }
+  },
+  "cli": {
+    "binaryName": "plainnotes",
+    "resourcesPath": "/dist/",
+    "clientLibrary": "/node_modules/@neutralinojs/lib/dist/neutralino.js",
+    "extensions": [],
+    "binaryVersion": "6.10.0",
+    "clientVersion": "6.10.0"
+  }
+}

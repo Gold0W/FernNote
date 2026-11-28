@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlainNotes</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/src/style.css" />
+  <script src="/__neutralino_globals.js"></script>
+  <script src="./neutralino.js"></script>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <button id="projectBar" title="Switch project">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span id="projectName">My Notes</span>
+        <span class="chev">▾</span>
+      </button>
+      <div class="brand">
+        <img class="brand-icon" src="./icon.png" alt="PlainNotes" />
+        <button id="toolNew" class="create-btn" title="New note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line class="plus" x1="12" y1="18" x2="12" y2="12"/><line class="plus" x1="9" y1="15" x2="15" y2="15"/></svg><span>Note</span></button>
+        <button id="toolFolder" class="create-btn" title="New folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line class="plus" x1="12" y1="11" x2="12" y2="17"/><line class="plus" x1="9" y1="14" x2="15" y2="14"/></svg><span>Folder</span></button>
+        <div class="side-tools">
+          <button id="toolSearch" class="tool" title="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
+          <button id="toolCollapse" class="tool" title="Collapse / expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg></button>
+        </div>
+      </div>
+
+      <div class="side-row">
+        <input id="search" type="text" placeholder="Search notes" autocomplete="off" />
+      </div>
+
+      <div id="tree"></div>
+
+      <div id="accountBar">
+        <button id="accountBtn" title="Profile">
+          <span id="accountAvatar" class="avatar sm"></span>
+          <span id="accountName">user</span>
+        </button>
+        <button id="settingsBtn" class="tool" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div id="tabbar">
+        <div id="tabs"></div>
+      </div>
+
+      <header id="topbar">
+        <div class="title-wrap">
+          <span id="crumbFolder">Notes</span>
+          <input id="docTitle" type="text" value="Untitled" maxlength="120" />
+          <button id="customizeToolbar" class="tool" title="Customize toolbar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
+        </div>
+      </header>
+
+      <div id="toolbar" role="toolbar" aria-label="Formatting">
+        <button data-cmd="bold" title="Bold (Ctrl+B)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor" font-family="system-ui">B</text></svg></button>
+        <button data-cmd="italic" title="Italic (Ctrl+I)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="15" font-style="italic" font-weight="700" fill="currentColor" font-family="Georgia, serif">I</text></svg></button>
+        <button data-cmd="underline" title="Underline (Ctrl+U)"><svg viewBox="0 0 24 24"><text x="12" y="15.5" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">U</text><line x1="6" y1="19" x2="18" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button data-cmd="strike" title="Strikethrough"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">S</text><line x1="5" y1="12.5" x2="19" y2="12.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="h1" title="Heading 1"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H1</text></svg></button>
+        <button data-cmd="h2" title="Heading 2"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H2</text></svg></button>
+        <button data-cmd="h3" title="Heading 3"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H3</text></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="bullet" title="Bulleted list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5.5" cy="18" r="1.4" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><line x1="10" y1="12" x2="20" y2="12"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button>
+        <button data-cmd="ordered" title="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><text x="2.5" y="8.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">1</text><text x="2.5" y="14.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">2</text><text x="2.5" y="20.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">3</text><line x1="11" y1="6" x2="20" y2="6"/><line x1="11" y1="12" x2="20" y2="12"/><line x1="11" y1="18" x2="20" y2="18"/></svg></button>
+        <button data-cmd="task" title="Checklist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="9" height="9" rx="2.5"/><polyline points="6 8 7.8 9.8 11 6.5"/><line x1="15" y1="8" x2="21" y2="8"/><line x1="15" y1="13" x2="21" y2="13"/><line x1="3.5" y1="17.5" x2="21" y2="17.5"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="quote" title="Quote"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor" font-family="Georgia, serif">“”</text></svg></button>
+        <button data-cmd="code" title="Code block"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor" font-family="ui-monospace, Consolas, monospace">&lt;/&gt;</text></svg></button>
+        <button data-cmd="link" title="Add link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+        <button data-cmd="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
+      </div>
+
+      <div id="pasteBar" class="hidden">
+        <span>Pasted text looks like code.</span>
+        <button id="pasteAsCode" class="btn small">Insert as code</button>
+        <button id="pasteAsText" class="btn small">Keep as text</button>
+        <button id="pasteDismiss" class="tool" title="Dismiss">×</button>
+      </div>
+
+      <div id="paperWrap">
+        <div id="paper">
+          <div id="editor"></div>
+        </div>
+        <div id="emptyState" class="hidden">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
+          <div class="empty-title">No note open</div>
+          <div class="empty-sub">Pick one from the sidebar, or start a fresh page.</div>
+          <button id="emptyNew" class="btn">New note</button>
+        </div>
+      </div>
+
+    </main>
+
+    <aside id="rightbar">
+      <div class="rb-head"><span>Multiplayer</span><span class="rb-head-btns"><button id="rbSettings" class="tool" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button id="rbClose" class="tool" title="Hide panel">×</button></span></div>
+      <div class="rb-status" id="rbStatusBox"><span class="dot"></span><span id="rbStatus">Offline</span><button id="rbConn" class="btn small">Connect</button></div>
+      <div class="rb-hostline hidden" id="rbHostLine"></div>
+      <div class="rb-label">Room code</div>
+      <div class="rb-code"><code id="rbRoomCode">—</code></div>
+      <div class="rb-row">
+        <button id="rbCopy" class="btn small">Copy</button>
+        <button id="rbNew" class="btn small">New</button>
+      </div>
+      <div class="rb-join">
+        <input id="rbJoinCode" type="text" placeholder="paste friend's invite" autocomplete="off" spellcheck="false" />
+        <button id="rbJoin" class="btn small">Join</button>
+      </div>
+      <div class="rb-row">
+        <button id="rbRoomSettings" class="btn small" style="flex:1">Room settings</button>
+      </div>
+      <div class="rb-label">In this room</div>
+      <div id="rbPeers"></div>
+    </aside>
+
+    <footer id="statusbar">
+      <span class="status-right"><button id="connDot" class="conn-dot" title="Offline — click to connect"><span class="dot"></span></button><button id="mpToggle" class="btn small mp-btn" title="Multiplayer panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Multiplayer</span></button></span>
+    </footer>
+  </div>
+
+  <div id="modalBack" class="hidden">
+    <div id="settingsModal" class="modal xl hidden">
+      <button class="tool modal-x set-close" data-close title="Close">×</button>
+      <div class="set-layout">
+        <div class="set-left">
+          <input id="settingsSearch" type="text" placeholder="Search settings" autocomplete="off" />
+          <div id="settingsSections"></div>
+        </div>
+        <div class="set-right" id="settingsContent"></div>
+      </div>
+    </div>
+
+    <div id="projectModal" class="modal hidden">
+      <div class="modal-head"><span>Projects</span><button class="tool modal-x" data-close title="Close">×</button></div>
+      <div id="projectList"></div>
+      <button id="newProjectBtn" class="btn">New project</button>
+    </div>
+
+    <div id="newProjectModal" class="modal wide hidden">
+      <div class="modal-head"><span>New project</span><button class="tool modal-x" data-close title="Close">×</button></div>
+      <label class="modal-label" for="projectNameInput">Project name</label>
+      <input id="projectNameInput" type="text" placeholder="e.g. Forest game" maxlength="80" autocomplete="off" />
+      <label class="modal-label" for="projectDirInput">Location</label>
+      <div class="modal-row">
+        <input id="projectDirInput" type="text" placeholder="Choose a folder on disk (optional)" autocomplete="off" spellcheck="false" />
+        <button id="projectBrowse" class="btn small">Browse</button>
+      </div>
+      <div class="form-preview" id="projectPreview"></div>
+      <div class="form-error hidden" id="projectError"></div>
+      <div class="modal-row end">
+        <button id="projectCancel" class="btn">Cancel</button>
+        <button id="projectCreate" class="btn primary">Create project</button>
+      </div>
+      <div class="modal-hint">Creates one folder on disk with a single Notes folder inside holding one plain Welcome.txt — nothing else.</div>
+    </div>
+    <div id="roomModal" class="modal room hidden">
+      <div class="modal-head"><span>Room settings</span><button class="tool modal-x" data-close title="Close">×</button></div>
+      <div class="modal-sub" id="roomProjectLine">—</div>
+      <div class="room-sec">Status</div>
+      <div class="room-card">
+        <span class="room-status"><span class="dot" id="roomStatusDot"></span><span id="roomStatusText">Offline</span><span class="room-peers" id="roomPeerCount"></span></span>
+        <button id="roomConnBtn" class="btn small">Connect</button>
+      </div>
+      <div class="room-relay">F2F relay: <span id="roomRelayState">checking…</span></div>
+      <div class="room-sec">Room code</div>
+      <div class="room-codebox"><code id="roomCodeEl">—</code></div>
+      <div class="room-btnrow">
+        <button id="roomCopyBtn" class="btn small">Copy</button>
+        <button id="roomInviteBtn" class="btn small">Copy invite</button>
+        <button id="roomNewBtn" class="btn small">New</button>
+      </div>
+      <div class="room-sec">Room password</div>
+      <div class="room-codebox"><code id="roomPwEl">—</code></div>
+      <div class="room-btnrow">
+        <button id="roomPwCopy" class="btn small">Copy</button>
+        <button id="roomPwNew" class="btn small">New</button>
+      </div>
+      <div class="room-sec">Host</div>
+      <div class="room-card">
+        <span class="room-host" id="roomHostLine">Host: you</span>
+        <button id="roomClaimBtn" class="btn small hidden">Claim host</button>
+      </div>
+      <div class="room-sec">Presence</div>
+      <label class="switch-row">
+        <span><span class="switch-title">Show which note I'm viewing</span><span class="switch-sub">Peers see your open note in the tree. Off keeps your reading private while you still sync.</span></span>
+        <input type="checkbox" id="roomPresenceNote" />
+        <span class="switch"></span>
+      </label>
+      <label class="switch-row">
+        <span><span class="switch-title">Peer join &amp; leave toasts</span><span class="switch-sub">Quiet popup when someone enters or leaves this room.</span></span>
+        <input type="checkbox" id="roomPeerAlerts" />
+        <span class="switch"></span>
+      </label>
+      <div class="room-split">
+        <span><span class="switch-title">Max peers</span><span class="switch-sub">Fewer connections, lighter sync.</span></span>
+        <span class="seg" id="roomMaxPeers">
+          <button type="button" data-val="10">10</button><button type="button" data-val="20">20</button><button type="button" data-val="30">30</button>
+        </span>
+      </div>
+      <div class="room-sec">Stats</div>
+      <label class="switch-row">
+        <span><span class="switch-title">Leaderboard</span><span class="switch-sub">Track this room's writing stats and show the leaderboard board.</span></span>
+        <input type="checkbox" id="roomLbToggle" />
+        <span class="switch"></span>
+      </label>
+      <div class="room-btnrow">
+        <button id="roomResetStats" class="btn small">Reset my stats</button>
+        <button id="roomLbOpen" class="btn small">Open leaderboard</button>
+      </div>
+      <div class="room-sec danger">Danger zone</div>
+      <div class="room-btnrow">
+        <button id="roomLeaveBtn" class="btn small danger">Leave room</button>
+      </div>
+      <div class="modal-hint" id="roomHostNote">Only the host can change room settings.</div>
+    </div>
+    <div id="confirmModal" class="modal confirm hidden">
+      <div class="confirm-title" id="confirmTitle">Are you sure?</div>
+      <div class="confirm-body" id="confirmBody"></div>
+      <div class="modal-row end">
+        <button id="confirmCancel" class="btn">Cancel</button>
+        <button id="confirmOk" class="btn danger">Confirm</button>
+      </div>
+    </div>
+    <div id="lbModal" class="modal lb-wide hidden">      <div class="lb-head">
+        <button id="lbRulesBtn" class="tool" title="How stats are counted">?</button>
+        <span class="lb-title">Leaderboard · <span id="lbNote">—</span></span>
+        <button class="tool modal-x" data-close title="Close">×</button>
+      </div>
+      <div id="lbRulesBox" class="hidden">Written counts words you typed (net new words per edit). Pasted counts words from your clipboard. Time ticks while the app is focused and you edited in the last minute. Edits counts text changes. Identity is this device (a random ID, no accounts) shown with your profile name. Click a column header to sort the board by it; flip pages with ‹ ›.</div>
+      <div class="lb-table">
+        <div class="lb-row lb-headrow" id="lbHeadRow">
+          <span class="lb-rank">#</span>
+          <span class="lb-who">Who</span>
+          <button class="lb-col" data-sort="written" data-label="Written">Written</button>
+          <button class="lb-col" data-sort="pasted" data-label="Pasted">Pasted</button>
+          <button class="lb-col" data-sort="time" data-label="Time">Time</button>
+          <button class="lb-col" data-sort="edits" data-label="Edits">Edits</button>
+        </div>
+        <div id="lbRows"></div>
+      </div>
+      <div class="lb-foot">
+        <button id="lbPrev" class="btn small">‹</button>
+        <span id="lbPage">1 / 1</span>
+        <button id="lbNext" class="btn small">›</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ctx" class="hidden"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
