@@ -310,6 +310,7 @@ async function showEmpty() {
   openTabs = [];
   clearSelection();
   $('docTitle').value = '';
+  sizeDocTitle();
   $('paper').classList.add('hidden');
   $('emptyState').classList.remove('hidden');
   document.body.classList.add('no-note');
@@ -354,6 +355,13 @@ async function renameNote(id) {
   const t = $('docTitle');
   t.focus();
   t.select();
+}
+
+// Keep the title input snug against its text so the toolbar buttons sit
+// close to the name instead of at the end of a wide empty field.
+function sizeDocTitle() {
+  const t = $('docTitle');
+  t.size = Math.max(3, Math.min(28, (t.value || '').length + 1));
 }
 
 async function newFolder() {
@@ -3023,6 +3031,7 @@ async function openNote(id) {
   if (session) session.setOpenNote(settings.presence && settings.presence.showNote === false ? null : id);
   if (!openTabs.includes(id)) openTabs.push(id);
   $('docTitle').value = note.title || 'Untitled';
+  sizeDocTitle();
   const _jc = $('rbJoinCode');
   if (_jc) _jc.value = '';
   $('paper').classList.remove('hidden');
@@ -4401,8 +4410,37 @@ async function boot() {
     if (!n) return;
     n.title = $('docTitle').value || 'Untitled';
     n.updatedAt = Date.now();
+    sizeDocTitle();
     schedulePersist();
     renderTree();
+  });
+
+  // Title rename gestures: double-click selects the whole name, a slow
+  // second click (pause, then click again) does the same explorer-style,
+  // and right-click offers Rename. The slow-click only fires when the
+  // first click arrived while the field was unfocused, so caret
+  // placement by clicking stays intact once you are editing.
+  const _dt = $('docTitle');
+  _dt.addEventListener('dblclick', () => { _dt.focus(); _dt.select(); });
+  let _titleClickAt = 0;
+  let _titleWasFocused = false;
+  _dt.addEventListener('mousedown', () => { _titleWasFocused = (document.activeElement === _dt); });
+  _dt.addEventListener('click', () => {
+    const now = Date.now();
+    if (!_titleWasFocused && _titleClickAt && now - _titleClickAt > 350 && now - _titleClickAt < 1200) {
+      _dt.focus();
+      _dt.select();
+      _titleClickAt = 0;
+      return;
+    }
+    _titleClickAt = now;
+  });
+  _dt.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    showMenu(e.clientX, e.clientY, [
+      { label: 'Rename', action: () => { _dt.focus(); _dt.select(); } },
+    ]);
   });
 
   document.querySelectorAll('#toolbar button[data-cmd]').forEach((b) => {

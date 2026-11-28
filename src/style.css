@@ -239,7 +239,7 @@ input[type="text"]::placeholder { color: var(--faint); }
 .rb-join { display: flex; gap: 7px; }
 .rb-join input { flex: 1; min-width: 0; font-size: 12px; }
 
-.title-wrap { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; }
+.title-wrap { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1; }
 .title-wrap .tool { align-self: center; }
 #crumbFolder { font-size: 12px; color: var(--faint); white-space: nowrap; }
 
