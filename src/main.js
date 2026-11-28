@@ -328,9 +328,23 @@ let redoStack = [];
 let historySuspended = false;
 function pushHistory(entry) {
   if (historySuspended) return;
+  entry.projectId = activeProjectId;
+  entry.projectName = (activeProject() || {}).name || 'project';
   undoStack.push(entry);
   if (undoStack.length > 100) undoStack.shift();
   redoStack = [];
+}
+// History entries belong to the project that was active when recorded.
+// Undo/redo re-routes to that project first so snapshots never leak
+// into another project's note list.
+async function ensureEntryProject(e, verb) {
+  if (e.projectId === activeProjectId) return true;
+  if (!projects.some((p) => p.id === e.projectId)) {
+    flashNote(`That change was in the deleted project "${e.projectName || 'project'}" — nothing to ${verb}`, true);
+    return false;
+  }
+  await switchProject(e.projectId);
+  return true;
 }
 function snapNote(n) { return JSON.parse(JSON.stringify(n)); }
 async function reopenAfterRestore(preferId, fallbackId) {
@@ -341,6 +355,7 @@ async function reopenAfterRestore(preferId, fallbackId) {
 async function appUndo() {
   const e = undoStack.pop();
   if (!e) { flashNote('Nothing to undo', true); return; }
+  if (!(await ensureEntryProject(e, 'undo'))) return;
   historySuspended = true;
   try { await e.undo(); } finally { historySuspended = false; }
   redoStack.push(e);
@@ -349,6 +364,7 @@ async function appUndo() {
 async function appRedo() {
   const e = redoStack.pop();
   if (!e) { flashNote('Nothing to redo', true); return; }
+  if (!(await ensureEntryProject(e, 'redo'))) return;
   historySuspended = true;
   try { await e.redo(); } finally { historySuspended = false; }
   undoStack.push(e);
@@ -378,7 +394,9 @@ async function removeNotes(ids) {
     undo: async () => {
       const rs = removed.slice().sort((a, b) => a.index - b.index);
       for (const r of rs) notes.splice(Math.min(r.index, notes.length), 0, snapNote(r.note));
+      const currentTabs = openTabs.slice();
       openTabs = tabsBefore.filter((x) => byId(x));
+      for (const x of currentTabs) if (byId(x) && !openTabs.includes(x)) openTabs.push(x);
       await persist();
       await reopenAfterRestore(activeGone ? firstRestored : activeBefore, firstRestored);
     },
@@ -406,6 +424,7 @@ async function removeFolders(names) {
   folderOrder = folderOrder.filter((f) => !goneFolders.has(f));
   for (const f of goneFolders) collapsed.delete(f);
   if (selection.kind === 'folders') clearSelection();
+  if (selection.kind === 'notes' && selection.ids.some((x) => !byId(x))) clearSelection();
   if (renamingFolder && goneFolders.has(renamingFolder)) renamingFolder = null;
   await persist();
   if (!byId(activeId)) {
@@ -426,7 +445,9 @@ async function removeFolders(names) {
       collapsed = new Set(collapsedBefore);
       const rs = removedNotes.slice().sort((a, b) => a.index - b.index);
       for (const r of rs) notes.splice(Math.min(r.index, notes.length), 0, snapNote(r.note));
+      const currentTabs = openTabs.slice();
       openTabs = tabsBefore.filter((x) => byId(x));
+      for (const x of currentTabs) if (byId(x) && !openTabs.includes(x)) openTabs.push(x);
       if (selection.kind === 'folders') clearSelection();
       await persist();
       if (!byId(activeId)) {
@@ -2719,6 +2740,8 @@ function defaultProject(name) {
 
 async function deleteProject(id) {
   projects = projects.filter((p) => p.id !== id);
+  undoStack = undoStack.filter((e) => e.projectId !== id);
+  redoStack = redoStack.filter((e) => e.projectId !== id);
   if (projects.length === 0) projects = [defaultProject('My Notes')];
   if (activeProjectId === id || !activeProject()) {
     await switchProject(projects[0].id);
