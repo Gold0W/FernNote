@@ -1,6 +1,6 @@
 {
   "applicationId": "js.neutralino.plainnotes",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "defaultMode": "window",
   "port": 0,
   "documentRoot": "/dist/",
@@ -17,6 +17,9 @@
     "os.getPath",
     "os.showFolderDialog",
     "os.open",
+    "os.execCommand",
+    "app.exit",
+    "filesystem.writeBinaryFile",
     "window.show",
     "window.focus"
   ],

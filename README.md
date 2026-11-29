@@ -99,6 +99,9 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   only thing that ever leaves your machine is live P2P sync text. Builds
   preserve your data via `node scripts/build-safe.cjs` — never ship with a
   raw `vite build`
+- **Automatic updates** — checks GitHub releases on launch and offers
+  Update & restart, Remind me next launch, or Skip this version (also
+  check manually from Settings → Recommended → Updates)
 
 ## Share with a friend
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+- Single-instance lock: launching twice shows an "already running" card
+  with Quit instead of risking storage corruption
+- Automatic update checks on launch (GitHub releases feed) with a popup:
+  Update & restart, Remind me next launch, or Skip this version
+- Self-updating installer (Windows PowerShell + Linux shell updaters;
+  manual-download fallback if anything goes wrong)
+- Name and all settings persist locally per install
+
 ## 1.0.3
 - Real download experience: the Windows zip now ships `PlainNotes.exe`
   (proper name, app icon stamped on the file) — no more `.cmd` launcher,

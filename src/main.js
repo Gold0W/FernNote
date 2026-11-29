@@ -3656,10 +3656,205 @@ function compareVersions(a, b) {
   }
   return 0;
 }
-// Release hook: point this at the published version.json (e.g. a file in the
-// GitHub release) when PlainNotes goes public. While empty, the Updates row
-// reports that automatic checks arrive with that release instead of failing.
+// Release hook: point this at a custom version.json ({ version, url }) to
+// override the feed. Empty means "ask GitHub for our own latest release".
 const UPDATE_FEED_URL = '';
+
+// ---------- automatic updates (GitHub releases feed) ----------
+const UPDATE_FEED_DEFAULT = 'https://api.github.com/Gold0W/PlainNotes/releases/latest';
+function updateFeedUrl() {
+  const custom = (UPDATE_FEED_URL || '').trim();
+  return custom || UPDATE_FEED_DEFAULT;
+}
+function cleanTag(tag) { return String(tag || '').trim().replace(/^v/i, ''); }
+async function fetchLatestRelease() {
+  const r = await fetch(updateFeedUrl(), { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (j && typeof j.tag_name === 'string') {
+    const assets = Array.isArray(j.assets) ? j.assets : [];
+    const pick = (re) => {
+      const a = assets.find((a) => a && typeof a.name === 'string' && re.test(a.name));
+      return (a && a.browser_download_url) ? { name: a.name, url: a.browser_download_url, size: a.size || 0 } : null;
+    };
+    return {
+      tag: j.tag_name, version: cleanTag(j.tag_name),
+      notes: typeof j.body === 'string' ? j.body.slice(0, 600) : '',
+      pageUrl: j.html_url || 'https://github.com/Gold0W/PlainNotes/releases',
+      win: pick(/win.*\.zip$/i), lin: pick(/linux.*\.tar\.gz$/i)
+    };
+  }
+  if (j && typeof j.version === 'string') {
+    return { tag: 'v' + cleanTag(j.version), version: cleanTag(j.version), notes: '', pageUrl: j.url || '', win: null, lin: null };
+  }
+  throw new Error('bad feed');
+}
+
+let updateInfoCache = null;
+function showUpdatePopup(info) {
+  updateInfoCache = info;
+  $('updateTitle').textContent = 'PlainNotes ' + info.tag + ' is available';
+  const firstLine = (info.notes || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || 'A newer build is published on GitHub.';
+  $('updateBody').textContent = 'You have v' + appVersion() + '. ' + firstLine;
+  openModal('update');
+}
+
+async function checkForUpdates(manual, statusEl) {
+  const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+  if (manual) setStatus('Checking…');
+  let info;
+  try {
+    info = await fetchLatestRelease();
+  } catch (e) {
+    if (manual) { setStatus('Check failed'); flashNote('Update check failed — are you online?', true); }
+    return null;
+  }
+  if (compareVersions(appVersion(), info.version) >= 0) {
+    if (manual) setStatus('Up to date (v' + appVersion() + ')');
+    return info;
+  }
+  if (manual || settings.skipUpdateTag !== info.tag) {
+    if (manual) setStatus('Update available: ' + info.tag);
+    showUpdatePopup(info);
+  }
+  return info;
+}
+async function autoUpdateCheck(attempt) {
+  if (!hasNeutralino()) return; // browser dev: skip
+  try {
+    if (document.querySelector('#tutOverlay')) throw new Error('tour running');
+    if (!$('modalBack').classList.contains('hidden')) throw new Error('modal open');
+  } catch (e) {
+    if (attempt === 0) setTimeout(() => autoUpdateCheck(1), 60000);
+    return;
+  }
+  try { await checkForUpdates(false, null); } catch (e) { /* silent on boot */ }
+}
+
+function currentPlatform() {
+  try {
+    if (typeof window !== 'undefined' && window.NL_OS) return String(window.NL_OS);
+  } catch (e) {}
+  try {
+    const p = (navigator.platform || '').toLowerCase();
+    if (p.indexOf('win') >= 0) return 'Windows';
+    if (p.indexOf('mac') >= 0) return 'Darwin';
+  } catch (e) {}
+  return 'Linux';
+}
+
+async function runUpdate(info) {
+  const openPage = () => {
+    flashNote('Opening the download page — grab the build for your system', true);
+    try {
+      if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(info.pageUrl);
+      else window.open(info.pageUrl, '_blank');
+    } catch (e) {}
+  };
+  const plat = currentPlatform();
+  const asset = plat === 'Windows' ? info.win : (plat === 'Linux' ? info.lin : null);
+  if (!asset || !asset.url || !hasNeutralino()) { await openPage(); return; }
+  flashNote('Downloading PlainNotes ' + info.tag + '…', true);
+  let buf;
+  try {
+    const r = await fetch(asset.url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    buf = await r.arrayBuffer();
+    if (!buf || buf.byteLength < 100000) throw new Error('too small');
+  } catch (e) {
+    flashNote('Download failed — opening the release page instead', true);
+    await openPage();
+    return;
+  }
+  flashNote('Installing — PlainNotes will restart', true);
+  try {
+    await stageAndRelaunchUpdate(asset.name, buf);
+  } catch (e) {
+    flashNote('Could not install automatically — opening the download page', true);
+    await openPage();
+  }
+}
+
+async function installDir() {
+  // The exe lives next to resources.neu: probe the few places it can be.
+  const NL = window.Neutralino;
+  const cands = [];
+  try { if (window.NL_CWD) cands.push(String(window.NL_CWD)); } catch (e) {}
+  try { if (window.NL_PATH) cands.push(String(window.NL_PATH)); } catch (e) {}
+  for (const base of cands) {
+    for (const dir of [base, base.replace(/[\\/][^\\/]+$/, '')]) {
+      if (!dir) continue;
+      for (const probe of ['resources.neu', 'PlainNotes.exe', 'plainnotes-win_x64.exe', 'plainnotes', 'plainnotes-linux_x64']) {
+        try { await NL.filesystem.getStats(dir + '/' + probe); return dir; } catch (e) {}
+      }
+    }
+  }
+  return null;
+}
+
+async function stageAndRelaunchUpdate(fileName, buf) {
+  const NL = window.Neutralino;
+  const plat = currentPlatform();
+  const tmp = await NL.os.getPath('temp');
+  const sep = tmp.indexOf('\\') >= 0 ? '\\' : '/';
+  const dir = tmp + sep + 'plainnotes-update';
+  try { await NL.filesystem.createDirectory(dir); } catch (e) { /* exists */ }
+  const pkgPath = dir + sep + fileName;
+  await NL.filesystem.writeBinaryFile(pkgPath, buf);
+  const appDir = await installDir();
+  if (!appDir) {
+    // Last resort: leave the installer where the user can find it.
+    let dl = tmp;
+    try { dl = await NL.os.getPath('download'); } catch (e) {}
+    try { await NL.filesystem.writeBinaryFile(dl + sep + fileName, buf); } catch (e) {}
+    flashNote('Update downloaded to your Downloads folder — unzip it over the app, then relaunch', true);
+    try { if (NL.os.open) NL.os.open(dl); } catch (e) {}
+    return;
+  }
+  const cands = plat === 'Windows' ? ['PlainNotes.exe', 'plainnotes-win_x64.exe'] : ['plainnotes', 'plainnotes-linux_x64'];
+  let exeName = cands[0];
+  for (const cand of cands) {
+    try { await NL.filesystem.getStats(appDir + '/' + cand); exeName = cand; break; } catch (e) {}
+  }
+  if (plat === 'Windows') {
+    const ps1 =
+      '$a = Get-Content ($PSScriptRoot + \'\\args.json\') -Raw | ConvertFrom-Json\n' +
+      '$t = 0\n' +
+      'while ($true) {\n' +
+      '  try { Expand-Archive -Path $a.zip -DestinationPath ($PSScriptRoot + \'\\new\') -Force; break }\n' +
+      '  catch { $t++; if ($t -gt 40) { exit 1 }; Start-Sleep -Seconds 2 }\n' +
+      '}\n' +
+      '$inner = Get-ChildItem ($PSScriptRoot + \'\\new\') -Directory | Select-Object -First 1\n' +
+      '$t = 0\n' +
+      'while ($true) {\n' +
+      '  try { Copy-Item ($inner.FullName + \'\\*\') $a.app -Recurse -Force -ErrorAction Stop; break }\n' +
+      '  catch { $t++; if ($t -gt 40) { exit 1 }; Start-Sleep -Seconds 2 }\n' +
+      '}\n' +
+      'Start-Process (Join-Path $a.app $a.exe)\n' +
+      'Remove-Item $PSScriptRoot -Recurse -Force\n';
+    await NL.filesystem.writeFile(dir + sep + 'plainnotes-updater.ps1', ps1);
+    await NL.filesystem.writeFile(dir + sep + 'args.json', JSON.stringify({ app: appDir, zip: pkgPath, exe: exeName }));
+    await NL.filesystem.writeFile(dir + sep + 'run.bat',
+      '@echo off\r\nstart "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0plainnotes-updater.ps1"\r\n');
+    await NL.os.execCommand('cmd /c start "" "' + dir + sep + 'run.bat"');
+  } else {
+    const sh =
+      '#!/bin/sh\n' +
+      'D=$(dirname "$0")\n' +
+      'sleep 5\n' +
+      'mkdir -p "$D/new"\n' +
+      'tar xzf "$1" -C "$D/new" --strip-components=1\n' +
+      'cp -rf "$D/new/." "$2/"\n' +
+      'chmod +x "$2/$3" 2>/dev/null\n' +
+      'nohup "$2/$3" >/dev/null 2>&1 &\n' +
+      'rm -rf "$D"\n';
+    const shPath = dir + sep + 'plainnotes-updater.sh';
+    await NL.filesystem.writeFile(shPath, sh);
+    await NL.os.execCommand('sh -c \'nohup sh "' + shPath + '" "' + appDir + '" "' + pkgPath + '" "' + exeName + '" >/dev/null 2>&1 &\'');
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  try { await NL.app.exit(); } catch (e) {}
+}
 
 const SETTING_DEFS = [
   {
@@ -3701,27 +3896,7 @@ const SETTING_DEFS = [
       btn.textContent = 'Check';
       const st = document.createElement('span');
       st.className = 'set-status';
-      btn.addEventListener('click', async () => {
-        const url = UPDATE_FEED_URL.trim();
-        if (!url) { st.textContent = 'No feed yet'; flashNote('Automatic update checks arrive with the GitHub release', true); return; }
-        st.textContent = 'Checking…';
-        try {
-          const r = await fetch(url, { cache: 'no-store' });
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const j = await r.json();
-          if (!j || typeof j.version !== 'string') throw new Error('bad feed');
-          if (compareVersions(appVersion(), j.version) < 0) {
-            st.textContent = 'Update available: v' + j.version;
-            flashNote(`PlainNotes v${j.version} is available` + (j.url ? ' — opening download page' : ''), true);
-            if (j.url) {
-              try {
-                if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(j.url);
-                else window.open(j.url, '_blank');
-              } catch (e) { /* clipboard already has nothing; page shown above */ }
-            }
-          } else st.textContent = 'Up to date';
-        } catch (e) { st.textContent = 'Check failed'; }
-      });
+      btn.addEventListener('click', async () => { await checkForUpdates(true, st); });
       wrap.appendChild(ver);
       wrap.appendChild(btn);
       wrap.appendChild(st);
@@ -4279,7 +4454,7 @@ function applyAppearance() {
 // ---------- modals / profile / settings ----------
 function openModal(which) {
   try {
-    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal' };
+    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal' };
     const el = map[which] ? $(map[which]) : null;
     if (!el) return; // unknown modal: never leave a naked backdrop behind
     $('modalBack').classList.remove('hidden');
@@ -4426,10 +4601,64 @@ const TUTORIAL_STEPS = [
 ];
 
 // ---------- boot ----------
+// ---------- single instance per install ----------
+// A second launch while one is already running would fight over the same
+// storage. The first window owns a heartbeat lock; latecomers get a card
+// with a Quit button instead of a second live app. Lock lives next to the
+// data so portable copies each get their own.
+const INSTANCE_ID = 'i' + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+const INSTANCE_KEY = 'plainnotes-instance-v1';
+async function claimSingleInstance() {
+  if (!hasNeutralino()) return true; // browser dev: allow side by side
+  const NL = window.Neutralino;
+  let lock = null;
+  try {
+    const raw = await NL.storage.getData(INSTANCE_KEY);
+    if (raw) lock = JSON.parse(raw);
+  } catch (e) { lock = null; }
+  if (lock && lock.id && lock.id !== INSTANCE_ID && (Date.now() - (lock.beat || 0)) < 15000) {
+    showAlreadyRunning();
+    return false;
+  }
+  const beat = async () => {
+    try { await NL.storage.setData(INSTANCE_KEY, JSON.stringify({ id: INSTANCE_ID, beat: Date.now() })); } catch (e) {}
+  };
+  await beat();
+  setInterval(beat, 5000);
+  window.addEventListener('beforeunload', () => {
+    try {
+      NL.storage.getData(INSTANCE_KEY).then((raw) => {
+        let cur = null;
+        try { cur = raw ? JSON.parse(raw) : null; } catch (e) {}
+        if (cur && cur.id === INSTANCE_ID) NL.storage.setData(INSTANCE_KEY, JSON.stringify({ id: null, beat: 0 }));
+      }).catch(() => {});
+    } catch (e) {}
+  });
+  return true;
+}
+function showAlreadyRunning() {
+  document.title = 'PlainNotes is already running';
+  document.body.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#141417;color:#eee;font-family:system-ui,sans-serif">' +
+    '<div style="text-align:center;max-width:420px;padding:32px">' +
+    '<div style="font-size:17px;font-weight:700;margin-bottom:10px">PlainNotes is already running</div>' +
+    '<div style="font-size:13px;color:#999;margin-bottom:20px">This install is open in another window. Running it twice can corrupt notes — close this one and use that.</div>' +
+    '<button id="quitDupe" style="background:#d8b46a;border:0;border-radius:8px;padding:9px 22px;font-size:14px;font-weight:700;cursor:pointer;color:#161616">Quit this window</button>' +
+    '</div></div>';
+  const q = document.getElementById('quitDupe');
+  if (q) q.addEventListener('click', () => {
+    try {
+      if (hasNeutralino() && window.Neutralino && window.Neutralino.app && window.Neutralino.app.exit) window.Neutralino.app.exit();
+      else window.close();
+    } catch (e) { try { window.close(); } catch (err) {} }
+  });
+}
+
 async function boot() {
   if (hasNeutralino()) {
     try { window.Neutralino.init(); } catch (e) {}
   }
+  if (!(await claimSingleInstance())) return; // second window: card shown, nothing else boots
 
   const storedSettings = await loadSettings();
   const isFirstBoot = !storedSettings;
@@ -4781,6 +5010,16 @@ async function boot() {
   });
   $('confirmOk').addEventListener('click', () => settleConfirm(true));
   $('confirmCancel').addEventListener('click', () => settleConfirm(false));
+  $('updateLater').addEventListener('click', () => closeModals());
+  $('updateSkip').addEventListener('click', async () => {
+    if (updateInfoCache) { settings.skipUpdateTag = updateInfoCache.tag; await persistSettings(); }
+    closeModals();
+  });
+  $('updateNow').addEventListener('click', () => {
+    const info = updateInfoCache;
+    closeModals();
+    if (info) runUpdate(info);
+  });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModals));
 
   $('pasteAsCode').addEventListener('click', insertPendingAsCode);
@@ -4905,6 +5144,8 @@ async function boot() {
       });
     } catch (e) { /* tour is optional, never fatal */ }
   }
+  // Update check, once the UI has settled. Silent unless something is new.
+  setTimeout(() => autoUpdateCheck(0), 8000);
 }
 
 boot();
