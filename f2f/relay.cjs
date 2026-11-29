@@ -5,7 +5,10 @@
 // envelopes. Note content always travels peer-to-peer, encrypted.
 //
 // Usage:
-//   node f2f/relay.cjs [port]        (default 4444, env PORT wins)
+//   node f2f/relay.cjs [port] [host]   (defaults 4444 + 127.0.0.1; env PORT/HOST win)
+//   Bind a LAN or Tailscale address (or 0.0.0.0) to let friends outside this
+//   machine reach it. Localhost stays the default so merely running the relay
+//   never exposes anything.
 // Health:
 //   GET http://127.0.0.1:4444/health -> {"ok":true,"rooms":N,"peers":M,"uptimeSec":S}
 const { WebSocketServer } = require('ws');
@@ -13,12 +16,18 @@ const http = require('http');
 
 const OPEN = 1;
 const PING_MS = 30000;
+const MAX_PER_IP = 64;    // cheap abuse guard once the relay is exposed
+const MAX_TOTAL = 1024;
+const MAX_TOPICS = 100;   // per connection
 
 const port = Number(process.argv[2] || process.env.PORT || 4444);
+const host = String(process.argv[3] || process.env.HOST || '127.0.0.1');
 const startedAt = Date.now();
 
 // topic -> Set<ws>
 const topics = new Map();
+let totalConns = 0;
+const perIp = new Map();
 
 function send(conn, message) {
   if (conn.readyState !== OPEN) {
@@ -32,7 +41,15 @@ function send(conn, message) {
   }
 }
 
-function onConnection(conn) {
+function onConnection(conn, req) {
+  const ip = (req && req.socket && req.socket.remoteAddress) || 'unknown';
+  const already = perIp.get(ip) || 0;
+  if (already >= MAX_PER_IP || totalConns >= MAX_TOTAL) {
+    try { conn.close(1013, 'relay busy'); } catch (e) { /* overloaded */ }
+    return;
+  }
+  perIp.set(ip, already + 1);
+  totalConns++;
   const subscribed = new Set();
   let closed = false;
   let pongReceived = true;
@@ -55,6 +72,10 @@ function onConnection(conn) {
   conn.on('close', () => {
     closed = true;
     clearInterval(pingTimer);
+    totalConns = Math.max(0, totalConns - 1);
+    const left = (perIp.get(ip) || 1) - 1;
+    if (left <= 0) perIp.delete(ip);
+    else perIp.set(ip, left);
     for (const name of subscribed) {
       const subs = topics.get(name);
       if (subs) {
@@ -77,6 +98,7 @@ function onConnection(conn) {
     switch (message.type) {
       case 'subscribe':
         for (const name of message.topics || []) {
+          if (subscribed.size >= MAX_TOPICS) break;
           if (typeof name !== 'string' || name.length > 200) continue;
           let subs = topics.get(name);
           if (!subs) {
@@ -115,7 +137,7 @@ function onConnection(conn) {
   });
 }
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 wss.on('connection', onConnection);
 
 const server = http.createServer((req, res) => {
@@ -144,6 +166,6 @@ server.on('upgrade', (req, socket, head) => {
   });
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`plainnotes f2f relay on ws://127.0.0.1:${port} (health: http://127.0.0.1:${port}/health)`);
+server.listen(port, host, () => {
+  console.log(`plainnotes f2f relay on ws://${host}:${port} (health: http://${host}:${port}/health)`);
 });

@@ -24,8 +24,21 @@ including a built-in 100 ms announce delay — the wire time itself is
 single-digit milliseconds). `PASS` means the relay is healthy.
 
 To use another port: `node f2f/relay.cjs 5555` — and point the app at it
-(see below). To expose it to a friend outside your network, run it on a
-machine they can reach and give them `ws://<that-host>:4444`.
+(see below). To let a friend outside your machine reach the relay, bind a
+LAN or Tailscale address (or `0.0.0.0` for all interfaces) and hand them
+`ws://<that-host>:4444`:
+
+```text
+node f2f/relay.cjs 4444 0.0.0.0
+```
+
+Localhost stays the default so merely running the relay never exposes
+anything. The relay caps load (64 connections per IP, 1024 total, 100
+topics per connection, 64 KB max frame), but it has no TLS: for internet
+use, put it behind a reverse proxy (Caddy/Nginx) and give friends the
+`wss://` address — or keep it on a Tailscale/VPN network where transport
+is already encrypted. Either way the relay only ever sees handshake
+envelopes; note content stays peer-to-peer.
 
 ## 2. The app prefers your relay automatically
 
