@@ -1,4 +1,4 @@
-// Slim highlighter: only the languages PlainNotes offers, instead of the
+// Slim highlighter: only the languages FernNote offers, instead of the
 // full highlight.js common bundle. Cuts ~200KB of JS the app never uses.
 import { lowlight } from 'lowlight/lib/core.js';
 import javascript from 'highlight.js/lib/languages/javascript';

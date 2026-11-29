@@ -961,7 +961,7 @@ function renderTree() {
 function updateCrumbs() {
   const n = activeNote();
   $('crumbFolder').textContent = n ? (folderOf(n) || 'Unfiled') : '—';
-  document.title = (n ? (n.title || 'Untitled') + ' — ' : '') + 'PlainNotes';
+  document.title = (n ? (n.title || 'Untitled') + ' — ' : '') + 'FernNote';
 }
 
 // ---------- peers / account / connection ----------
@@ -2023,7 +2023,7 @@ function insertPendingAsCode() {
   hidePasteBar();
 }
 
-// ---------- PlainNotes Lang: a tiny purpose-built language engine ----------
+// ---------- FernNote Lang: a tiny purpose-built language engine ----------
 // Tokenizer -> symbols -> providers (hover, definition, references, rename,
 // completion, diagnostics). Hand-rolled for code blocks so it stays offline,
 // dependency-free, and measured in kilobytes instead of megabytes.
@@ -2790,7 +2790,7 @@ function joinDiskPath(a, b) {
   return a.replace(/[/\\]+$/, '') + '/' + b;
 }
 function welcomeText(name) {
-  return `${name}\nA fresh plainnotes project.\n\nNotes/\n  Welcome.txt (this file)\n\nOpen Multiplayer in the app and send the room code to write together.`;
+  return `${name}\nA fresh FernNote project.\n\nNotes/\n  Welcome.txt (this file)\n\nOpen Multiplayer in the app and send the room code to write together.`;
 }
 function welcomeHtml(name) {
   return `<h1>Welcome</h1><p>A fresh page in ${esc(name)}.</p><p>Open <b>Multiplayer</b> and send the code to write together.</p>`;
@@ -3525,8 +3525,8 @@ async function copyInvite() {
   const code = (p && p.room) || '';
   const secret = (p && p.roomKey) || '';
   const text = secret
-    ? `Join my PlainNotes room: ${code}.${secret}`
-    : `Join my PlainNotes room with code: ${code}`;
+    ? `Join my FernNote room: ${code}.${secret}`
+    : `Join my FernNote room with code: ${code}`;
   try { await navigator.clipboard.writeText(text); return true; }
   catch (e) { prompt('Copy invite:', text); return false; }
 }
@@ -3661,7 +3661,7 @@ function compareVersions(a, b) {
 const UPDATE_FEED_URL = '';
 
 // ---------- automatic updates (GitHub releases feed) ----------
-const UPDATE_FEED_DEFAULT = 'https://api.github.com/Gold0W/PlainNotes/releases/latest';
+const UPDATE_FEED_DEFAULT = 'https://api.github.com/Gold0W/FernNote/releases/latest';
 function updateFeedUrl() {
   const custom = (UPDATE_FEED_URL || '').trim();
   return custom || UPDATE_FEED_DEFAULT;
@@ -3680,7 +3680,7 @@ async function fetchLatestRelease() {
     return {
       tag: j.tag_name, version: cleanTag(j.tag_name),
       notes: typeof j.body === 'string' ? j.body.slice(0, 600) : '',
-      pageUrl: j.html_url || 'https://github.com/Gold0W/PlainNotes/releases',
+      pageUrl: j.html_url || 'https://github.com/Gold0W/FernNote/releases',
       win: pick(/win.*\.zip$/i), lin: pick(/linux.*\.tar\.gz$/i)
     };
   }
@@ -3693,7 +3693,7 @@ async function fetchLatestRelease() {
 let updateInfoCache = null;
 function showUpdatePopup(info) {
   updateInfoCache = info;
-  $('updateTitle').textContent = 'PlainNotes ' + info.tag + ' is available';
+  $('updateTitle').textContent = 'FernNote ' + info.tag + ' is available';
   const firstLine = (info.notes || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || 'A newer build is published on GitHub.';
   $('updateBody').textContent = 'You have v' + appVersion() + '. ' + firstLine;
   openModal('update');
@@ -3754,7 +3754,7 @@ async function runUpdate(info) {
   const plat = currentPlatform();
   const asset = plat === 'Windows' ? info.win : (plat === 'Linux' ? info.lin : null);
   if (!asset || !asset.url || !hasNeutralino()) { await openPage(); return; }
-  flashNote('Downloading PlainNotes ' + info.tag + '…', true);
+  flashNote('Downloading FernNote ' + info.tag + '…', true);
   let buf;
   try {
     const r = await fetch(asset.url, { cache: 'no-store' });
@@ -3766,7 +3766,7 @@ async function runUpdate(info) {
     await openPage();
     return;
   }
-  flashNote('Installing — PlainNotes will restart', true);
+  flashNote('Installing — FernNote will restart', true);
   try {
     await stageAndRelaunchUpdate(asset.name, buf);
   } catch (e) {
@@ -3784,7 +3784,7 @@ async function installDir() {
   for (const base of cands) {
     for (const dir of [base, base.replace(/[\\/][^\\/]+$/, '')]) {
       if (!dir) continue;
-      for (const probe of ['resources.neu', 'PlainNotes.exe', 'plainnotes-win_x64.exe', 'plainnotes', 'plainnotes-linux_x64']) {
+      for (const probe of ['resources.neu', 'FernNote.exe', 'PlainNotes.exe', 'plainnotes-win_x64.exe', 'fernnote', 'plainnotes', 'plainnotes-linux_x64']) {
         try { await NL.filesystem.getStats(dir + '/' + probe); return dir; } catch (e) {}
       }
     }
@@ -3811,11 +3811,8 @@ async function stageAndRelaunchUpdate(fileName, buf) {
     try { if (NL.os.open) NL.os.open(dl); } catch (e) {}
     return;
   }
-  const cands = plat === 'Windows' ? ['PlainNotes.exe', 'plainnotes-win_x64.exe'] : ['plainnotes', 'plainnotes-linux_x64'];
-  let exeName = cands[0];
-  for (const cand of cands) {
-    try { await NL.filesystem.getStats(appDir + '/' + cand); exeName = cand; break; } catch (e) {}
-  }
+  const cands = plat === 'Windows' ? ['FernNote.exe', 'PlainNotes.exe', 'plainnotes-win_x64.exe'] : ['fernnote', 'plainnotes', 'plainnotes-linux_x64'];
+  const exeName = cands[0]; // the build we just staged; the updater removes legacy exe names after relaunch
   if (plat === 'Windows') {
     const ps1 =
       '$a = Get-Content ($PSScriptRoot + \'\\args.json\') -Raw | ConvertFrom-Json\n' +
@@ -3831,6 +3828,7 @@ async function stageAndRelaunchUpdate(fileName, buf) {
       '  catch { $t++; if ($t -gt 40) { exit 1 }; Start-Sleep -Seconds 2 }\n' +
       '}\n' +
       'Start-Process (Join-Path $a.app $a.exe)\n' +
+      'Remove-Item (Join-Path $a.app \'PlainNotes.exe\'),(Join-Path $a.app \'plainnotes-win_x64.exe\') -ErrorAction SilentlyContinue\n' +
       'Remove-Item $PSScriptRoot -Recurse -Force\n';
     await NL.filesystem.writeFile(dir + sep + 'plainnotes-updater.ps1', ps1);
     await NL.filesystem.writeFile(dir + sep + 'args.json', JSON.stringify({ app: appDir, zip: pkgPath, exe: exeName }));
@@ -3847,6 +3845,7 @@ async function stageAndRelaunchUpdate(fileName, buf) {
       'cp -rf "$D/new/." "$2/"\n' +
       'chmod +x "$2/$3" 2>/dev/null\n' +
       'nohup "$2/$3" >/dev/null 2>&1 &\n' +
+      'rm -f "$2/PlainNotes.exe" "$2/plainnotes-win_x64.exe" "$2/plainnotes" "$2/plainnotes-linux_x64" 2>/dev/null\n' +
       'rm -rf "$D"\n';
     const shPath = dir + sep + 'plainnotes-updater.sh';
     await NL.filesystem.writeFile(shPath, sh);
@@ -3880,7 +3879,7 @@ const SETTING_DEFS = [
   },
   {
     id: 'updates', section: 'recommended', title: 'Updates', icon: ICON_DOWNLOAD,
-    desc: 'Check whether a newer PlainNotes build is published.',
+    desc: 'Check whether a newer FernNote build is published.',
     keywords: 'update upgrade version latest check release download new build',
     control(host) {
       const wrap = document.createElement('span');
@@ -4000,7 +3999,7 @@ const SETTING_DEFS = [
   },
   {
     id: 'taskbarEgg', section: 'general', title: 'Taskbar drop easter egg',
-    desc: 'Off by default. When on, dragging a note out of the window and letting go pops PlainNotes back up.',
+    desc: 'Off by default. When on, dragging a note out of the window and letting go pops FernNote back up.',
     keywords: 'taskbar drag drop easter egg fun focus window popup',
     control(host) {
       host.appendChild(switchControl(!!(settings.fun && settings.fun.taskbarPop), (v) => {
@@ -4566,7 +4565,7 @@ function handleAvatarFile(file) {
 
 const TUTORIAL_STEPS = [
   {
-    title: 'Welcome to PlainNotes',
+    title: 'Welcome to FernNote',
     text: 'Your notes live on this computer — nothing leaves it unless you sync with a friend. This quick tour shows the essentials. Follow the ghost cursor.',
     center: true
   },
@@ -4637,11 +4636,11 @@ async function claimSingleInstance() {
   return true;
 }
 function showAlreadyRunning() {
-  document.title = 'PlainNotes is already running';
+  document.title = 'FernNote is already running';
   document.body.innerHTML =
     '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#141417;color:#eee;font-family:system-ui,sans-serif">' +
     '<div style="text-align:center;max-width:420px;padding:32px">' +
-    '<div style="font-size:17px;font-weight:700;margin-bottom:10px">PlainNotes is already running</div>' +
+    '<div style="font-size:17px;font-weight:700;margin-bottom:10px">FernNote is already running</div>' +
     '<div style="font-size:13px;color:#999;margin-bottom:20px">This install is open in another window. Running it twice can corrupt notes — close this one and use that.</div>' +
     '<button id="quitDupe" style="background:#d8b46a;border:0;border-radius:8px;padding:9px 22px;font-size:14px;font-weight:700;cursor:pointer;color:#161616">Quit this window</button>' +
     '</div></div>';
@@ -5065,7 +5064,7 @@ async function boot() {
   });
   [$('paperWrap'), $('tree')].forEach((el) => el.addEventListener('scroll', () => { hideMenu(); closeLangList(); }));
   // Taskbar-drop easter egg (opt-in): dragging a note out of the window and
-  // letting go pops PlainNotes back up. Approximation — the OS never tells
+  // letting go pops FernNote back up. Approximation — the OS never tells
   // us the drop actually landed on the taskbar.
   let dragExitedWindow = false;
   document.addEventListener('dragleave', () => { dragExitedWindow = true; });

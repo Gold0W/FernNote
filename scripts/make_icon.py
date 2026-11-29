@@ -1,4 +1,4 @@
-"""Hand-built PlainNotes icon: charcoal rounded square + paper mark.
+"""Hand-built FernNote icon: charcoal rounded square + paper mark.
 Renders at 4x supersampling in pure Python, then downsamples to a crisp
 256px RGBA PNG. No external dependencies, works fully offline.
 Also writes a matching SVG master.

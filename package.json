@@ -1,7 +1,7 @@
 {
   "name": "plainnotes",
-  "version": "1.1.0",
-  "description": "PlainNotes — a tiny local-first desktop notes app with realtime P2P collaboration",
+  "version": "1.2.0",
+  "description": "FernNote — a tiny local-first desktop notes app with realtime P2P collaboration",
   "main": "index.js",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,7 @@
     "audit": "node scripts/audit-wide.cjs"
   },
   "keywords": ["notes", "collaboration", "neutralino", "yjs", "tiptap"],
-  "author": "PlainNotes",
+  "author": "Gold0W",
   "license": "MIT",
   "type": "module",
   "devDependencies": {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — say hello to FernNote
+- Renamed PlainNotes → FernNote everywhere you can see (app title, exe,
+  releases, repo, docs, invites); internals (storage keys, sync topics)
+  untouched so nothing you have breaks
+- Release artifacts renamed to FernNote-win64.zip / FernNote-linux-x64.tar.gz
+- Updater cleans up previous exe names after installing the new build
+
 ## 1.1.0
 - Single-instance lock: launching twice shows an "already running" card
   with Quit instead of risking storage corruption

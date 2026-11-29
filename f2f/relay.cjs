@@ -1,4 +1,4 @@
-// PlainNotes f2f relay — our own tiny signaling server for y-webrtc rooms.
+// FernNote f2f relay — our own tiny signaling server for y-webrtc rooms.
 // Same wire protocol as the reference y-webrtc signaling server, so any
 // y-webrtc client can use it. No database, no accounts, no content storage:
 // it only introduces peers ("you're both in room X") and forwards handshake

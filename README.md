@@ -1,6 +1,6 @@
-<img src="public/icon.svg" width="96" alt="PlainNotes icon" />
+<img src="public/icon.svg" width="96" alt="FernNote icon" />
 
-# PlainNotes
+# FernNote
 
 A tiny dark desktop notes app for writing together. No accounts, no cloud.
 Near-black like Obsidian, with a folder tree and tabs inspired by it — not a copy.
@@ -10,12 +10,12 @@ Built with AI assistance — see the note at the bottom.
 ## Run it (no building needed)
 
 1. Download the file for your computer from the
-   [releases page](https://github.com/Gold0W/PlainNotes/releases) —
+   [releases page](https://github.com/Gold0W/FernNote/releases) —
    **ignore the "Source code" files at the bottom, those are for developers.**
-   You want `PlainNotes-win64.zip` (Windows) or
-   `PlainNotes-linux-x64.tar.gz` (Linux).
+   You want `FernNote-win64.zip` (Windows) or
+   `FernNote-linux-x64.tar.gz` (Linux).
 2. Unzip it anywhere you like.
-3. Double-click **PlainNotes.exe** (Windows) or **Start-PlainNotes.sh**
+3. Double-click **FernNote.exe** (Windows) or **Start-FernNote.sh**
    (Linux). That is the whole install — no setup, no admin rights, no
    account. Keep all the files in the folder together.
 
@@ -85,7 +85,7 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   legacy-substitution, important-override, duplicate-property, tag-balance,
   plus line-length and blank-line hygiene. Turning it on asks for
   confirmation first
-- **PlainNotes Lang Engine** — a tiny built-in tokenizer → symbols →
+- **FernNote Lang Engine** — a tiny built-in tokenizer → symbols →
   providers pipeline: hover any name for its signature and reference count,
   Ctrl+Click jumps to definitions or opens URLs, F2 renames across the block,
   the symbol button lists everything. Backspace/Delete can never eat a code
@@ -181,7 +181,7 @@ The icon is hand-built: `scripts/make_icon.py` regenerates
 
 ## A note on how this was built
 
-PlainNotes was written with heavy AI assistance (Muse Spark, guided by its
+FernNote was written with heavy AI assistance (Muse Spark, guided by its
 human). Every feature above was reviewed, built, and verified running on a
 real machine before it shipped. If something looks odd, open an issue with
 what you clicked and what you saw.

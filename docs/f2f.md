@@ -1,6 +1,6 @@
-# PlainNotes f2f — run your own sync relay
+# FernNote f2f — run your own sync relay
 
-f2f is PlainNotes' private sync mode: your notes sync through **your own
+f2f is FernNote' private sync mode: your notes sync through **your own
 relay** instead of only depending on public community servers. The relay only
 introduces peers ("you're both in room X"); note content always travels
 directly between friends, encrypted, and every room has its own password.
@@ -53,7 +53,7 @@ Room settings shows the live state: **own relay online** or
 ## 3. Try it with two windows
 
 1. Start the relay: `node f2f/relay.cjs` (leave it running).
-2. Launch PlainNotes twice (run the exe two times).
+2. Launch FernNote twice (run the exe two times).
 3. In window A: Multiplayer → **Copy invite** (invites carry the room
    password as `code.secret`).
 4. In window B: Multiplayer → paste the invite → **Join**.
