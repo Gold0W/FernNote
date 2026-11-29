@@ -1,9 +1,14 @@
 # Changelog
 
+## 1.2.1 — the notebook icon
+- New app icon (open notebook with a sprout, picked from 10 candidates):
+  app window, exe file, taskbar, README and Linux desktop entry
+
 ## 1.2.0 — say hello to FernNote
 - Renamed PlainNotes → FernNote everywhere you can see (app title, exe,
   releases, repo, docs, invites); internals (storage keys, sync topics)
   untouched so nothing you have breaks
+- Updater cleans up previous exe names after installing the new build
 - Release artifacts renamed to FernNote-win64.zip / FernNote-linux-x64.tar.gz
 - Updater cleans up previous exe names after installing the new build
 
