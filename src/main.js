@@ -204,6 +204,94 @@ function schedulePersist() {
 async function persistSettings() {
   await saveSettings(settings);
 }
+// ---------- backup / restore (temp files on the laptop, browser slot fallback) ----------
+async function backupNow(silent) {
+  try {
+    const payload = JSON.stringify({ v: 1, savedAt: Date.now(), app: appVersion(), projects, activeProjectId, settings });
+    if (hasNeutralino()) {
+      const NL = window.Neutralino;
+      const tmp = await NL.os.getPath('temp');
+      const sep = tmp.indexOf('\\') >= 0 ? '\\' : '/';
+      const dir = tmp + sep + 'plainnotes-backup';
+      try { await NL.filesystem.createDirectory(dir); } catch (e) { /* exists */ }
+      const d = new Date();
+      const pad = (x) => String(x).padStart(2, '0');
+      const file = dir + sep + 'backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.json';
+      await NL.filesystem.writeFile(file, payload);
+      try {
+        const list = await NL.filesystem.readDirectory(dir);
+        const files = (Array.isArray(list) ? list : [])
+          .map((e) => (typeof e === 'string' ? e : (e && e.entry)) || '')
+          .filter((n) => /^backup-.*\.json$/.test(n)).sort();
+        while (files.length > 5) {
+          const old = files.shift();
+          try { await NL.filesystem.remove(dir + sep + old); } catch (e) { break; }
+        }
+      } catch (e) { /* pruning is best-effort */ }
+      settings.lastBackupAt = Date.now();
+      settings.lastBackupPath = file;
+      try { await persistSettings(); } catch (e) { /* best-effort */ }
+      return file;
+    }
+    try { localStorage.setItem('plainnotes-backup-v1', payload); } catch (e) { return null; }
+    settings.lastBackupAt = Date.now();
+    settings.lastBackupPath = 'this browser';
+    try { await persistSettings(); } catch (e) { /* best-effort */ }
+    return 'browser';
+  } catch (e) {
+    if (!silent) flashNote('Backup failed — storage blocked?', true);
+    return null;
+  }
+}
+async function restoreBackupFlow() {
+  let raw = null, where = '';
+  if (hasNeutralino()) {
+    try {
+      const NL = window.Neutralino;
+      const tmp = await NL.os.getPath('temp');
+      const sep = tmp.indexOf('\\') >= 0 ? '\\' : '/';
+      const dir = tmp + sep + 'plainnotes-backup';
+      const list = await NL.filesystem.readDirectory(dir);
+      const files = (Array.isArray(list) ? list : [])
+        .map((e) => (typeof e === 'string' ? e : (e && e.entry)) || '')
+        .filter((n) => /^backup-.*\.json$/.test(n)).sort();
+      if (files.length === 0) { flashNote('No backup found on this laptop', true); return; }
+      const file = dir + sep + files[files.length - 1];
+      raw = await NL.filesystem.readFile(file);
+      where = file;
+    } catch (e) {
+      flashNote('No backup found on this laptop', true);
+      return;
+    }
+  } else {
+    try { raw = localStorage.getItem('plainnotes-backup-v1'); } catch (e) { raw = null; }
+    if (!raw) { flashNote('No backup found in this browser', true); return; }
+    where = 'this browser';
+  }
+  let b = null;
+  try { b = JSON.parse(raw); } catch (e) { flashNote('Backup is damaged — cannot restore', true); return; }
+  if (!b || !Array.isArray(b.projects)) { flashNote('Backup is damaged — cannot restore', true); return; }
+  await backupNow(true); // safety copy of right now first — nothing is truly lost
+  const when = b.savedAt ? new Date(b.savedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'unknown time';
+  const go = await confirmDialog({
+    title: 'Restore backup?',
+    body: `Replace everything with the copy from ${when}? A safety copy of right now was just saved.`,
+    ok: 'Restore'
+  });
+  if (!go) return;
+  try {
+    const keepDevice = settings.deviceId;
+    projects = b.projects;
+    activeProjectId = b.activeProjectId || (projects[0] && projects[0].id);
+    settings = Object.assign({}, b.settings, { deviceId: keepDevice });
+    await saveProjects(projects);
+    await saveActiveProjectId(activeProjectId);
+    await persistSettings();
+    window.location.reload();
+  } catch (e) {
+    flashNote('Restore failed — your notes were not touched', true);
+  }
+}
 function pushIdentity() {
   if (!session) return;
   session.setIdentity({ name: settings.name, color: myColor(), avatar: settings.avatar });
@@ -237,6 +325,35 @@ function renderTabs() {
       e.preventDefault();
       e.stopPropagation();
       showMenu(e.clientX, e.clientY, tabMenu(n.id));
+    });
+    t.draggable = true;
+    t.addEventListener('dragstart', (e) => startRowDrag(e, 'tab', n.id, t));
+    t.addEventListener('dragover', (e) => {
+      if (!dragPayload || dragPayload.kind !== 'tab' || dragPayload.id === n.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* ignore */ }
+      clearDropMarks();
+      const r = t.getBoundingClientRect();
+      const before = e.clientX < r.left + r.width / 2;
+      t.classList.add(before ? 'drop-before' : 'drop-after');
+      t._dropPos = before ? 'before' : 'after';
+    });
+    t.addEventListener('dragleave', () => { t.classList.remove('drop-before', 'drop-after'); });
+    t.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const dd = t._dropPos || 'after';
+      const payload = dragPayload;
+      clearDropMarks();
+      dragPayload = null;
+      if (!payload || payload.kind !== 'tab') return;
+      const arr = openTabs.filter((x) => x !== payload.id && byId(x));
+      const at = Math.max(0, arr.indexOf(n.id) + (dd === 'after' ? 1 : 0));
+      arr.splice(at, 0, payload.id);
+      openTabs = arr;
+      persist();
+      renderTabs();
     });
     t.querySelector('.x').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -308,17 +425,45 @@ const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function hideMenu() {
   const ctx = $('ctx');
   if (ctx) ctx.classList.add('hidden');
+  document.querySelectorAll('.ctx-sub').forEach((s) => s.remove());
+}
+function openSubMenu(anchorBtn, children, x) {
+  document.querySelectorAll('.ctx-sub').forEach((s) => s.remove());
+  const sub = document.createElement('div');
+  sub.className = 'ctx-sub';
+  for (const it of children) {
+    if (it.sep) { const s = document.createElement('div'); s.className = 'ctx-sep'; sub.appendChild(s); continue; }
+    if (it.header) { const h = document.createElement('div'); h.className = 'ctx-header'; h.textContent = it.header; sub.appendChild(h); continue; }
+    const b = document.createElement('button');
+    b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+    b.textContent = it.label;
+    b.addEventListener('click', () => { hideMenu(); it.action(x, 0); });
+    sub.appendChild(b);
+  }
+  document.body.appendChild(sub);
+  const w = sub.offsetWidth, h = sub.offsetHeight;
+  const r = anchorBtn.getBoundingClientRect();
+  sub.style.left = Math.max(8, Math.min(r.right + 2, window.innerWidth - w - 8)) + 'px';
+  sub.style.top = Math.max(8, Math.min(r.top - 4, window.innerHeight - h - 8)) + 'px';
 }
 function showMenu(x, y, items) {
   const ctx = $('ctx');
   ctx.innerHTML = '';
+  document.querySelectorAll('.ctx-sub').forEach((s) => s.remove());
   for (const it of items) {
     if (it.sep) { const s = document.createElement('div'); s.className = 'ctx-sep'; ctx.appendChild(s); continue; }
     if (it.header) { const h = document.createElement('div'); h.className = 'ctx-header'; h.textContent = it.header; ctx.appendChild(h); continue; }
     const b = document.createElement('button');
-    b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+    b.className = 'ctx-item' + (it.danger ? ' danger' : '') + (it.children ? ' has-sub' : '');
     b.textContent = it.label;
-    b.addEventListener('click', () => { hideMenu(); it.action(x, y); });
+    if (it.children) {
+      const arrow = document.createElement('span');
+      arrow.className = 'ctx-arrow';
+      arrow.textContent = '▸';
+      b.appendChild(arrow);
+      b.addEventListener('mouseenter', () => openSubMenu(b, it.children, x));
+    }
+    b.addEventListener('click', () => { if (it.children) return; hideMenu(); it.action(x, y); });
     ctx.appendChild(b);
   }
   ctx.classList.remove('hidden');
@@ -372,6 +517,114 @@ async function ensureEntryProject(e, verb) {
   return true;
 }
 function snapNote(n) { return JSON.parse(JSON.stringify(n)); }
+// ---------- Trash (soft delete, 30-day auto-expire) ----------
+const TRASH_DAYS = 30;
+function trashOf() {
+  const p = activeProject();
+  if (!p) return [];
+  if (!Array.isArray(p.trash)) p.trash = [];
+  return p.trash;
+}
+function trashBytes(entry) {
+  try {
+    let b = 0;
+    for (const n of (entry.notes || [])) {
+      try { b += new Blob([n.html || '']).size; } catch (e) { b += String(n.html || '').length; }
+      b += String(n.title || '').length * 2;
+    }
+    return b;
+  } catch (e) { return 0; }
+}
+function trashWords(entry) {
+  try {
+    let w = 0;
+    for (const n of (entry.notes || [])) {
+      if (typeof countWordsText === 'function') {
+        const d = document.createElement('div');
+        d.innerHTML = n.html || '';
+        w += countWordsText(d.textContent || '');
+      }
+    }
+    return w;
+  } catch (e) { return 0; }
+}
+function trashPut(entry) {
+  const t = trashOf();
+  entry.id = entry.id || uid();
+  entry.deletedAt = Date.now();
+  t.unshift(entry);
+  return entry.id;
+}
+function trashDrop(id) {
+  const p = activeProject();
+  if (p && Array.isArray(p.trash)) p.trash = p.trash.filter((e) => e.id !== id);
+}
+function trashAge(entry) {
+  const ms = Date.now() - (entry.deletedAt || Date.now());
+  const d = Math.floor(ms / 86400000);
+  if (d <= 0) return 'today';
+  return d === 1 ? 'yesterday' : d + 'd ago';
+}
+function trashLeft(entry) {
+  const left = TRASH_DAYS - Math.floor((Date.now() - (entry.deletedAt || Date.now())) / 86400000);
+  return Math.max(0, Math.ceil(left)) + 'd left';
+}
+function trashRelive(entry) {
+  // Notes back (same ids — they were gone, so no collision), folders
+  // re-created if missing. Returns the first restored note id, if any.
+  const p = activeProject();
+  let first = null;
+  for (const s of (entry.notes || [])) {
+    if (byId(s.id)) continue;
+    notes.push(snapNote(s));
+    if (!first) first = s.id;
+  }
+  if (p && entry.folders) {
+    if (!Array.isArray(p.folders)) p.folders = [];
+    for (const f of entry.folders) {
+      const cf = cleanFolder(f);
+      if (cf && !p.folders.includes(cf)) p.folders.push(cf);
+      if (cf && !folderOrder.includes(cf)) folderOrder.push(cf);
+      collapsed.delete(cf);
+    }
+  }
+  trashDrop(entry.id);
+  return first;
+}
+async function restoreTrashEntry(id) {
+  const entry = trashOf().find((e) => e.id === id);
+  if (!entry) { flashNote('Already gone from Trash', true); return; }
+  const first = trashRelive(entry);
+  selection = { kind: 'notes', ids: [] };
+  anchor = null;
+  await persist();
+  renderTree();
+  if (first && byId(first)) await openNote(first);
+  else if (entry.kind === 'folders') flashNote('Folder restored', true);
+  else renderTree();
+}
+async function deleteTrashEntryForever(id) {
+  const entry = trashOf().find((e) => e.id === id);
+  trashDrop(id);
+  await persist();
+  renderSettingsContent();
+  flashNote(entry ? `"${entry.title || 'item'}" deleted forever` : 'Deleted forever', true);
+}
+async function emptyTrash() {
+  const t = trashOf();
+  if (t.length === 0) return;
+  const go = await confirmDialog({
+    title: 'Empty the Trash?',
+    body: `${t.length} item${t.length === 1 ? '' : 's'} will be deleted forever. This cannot be undone.`,
+    ok: 'Empty Trash'
+  });
+  if (!go) return;
+  const p = activeProject();
+  if (p) p.trash = [];
+  await persist();
+  renderSettingsContent();
+  flashNote('Trash emptied', true);
+}
 async function reopenAfterRestore(preferId, fallbackId) {
   if (preferId && byId(preferId)) { await openNote(preferId); return; }
   if (fallbackId && byId(fallbackId)) { await openNote(fallbackId); return; }
@@ -423,6 +676,11 @@ async function removeNotes(ids) {
   const activeBefore = activeId;
   const activeGone = gone.has(activeBefore);
   const firstRestored = removed.slice().sort((a, b) => a.index - b.index)[0].note.id;
+  const trashId = trashPut({
+    kind: 'notes',
+    title: removed.length === 1 ? (removed[0].note.title || 'Untitled') : `${removed.length} notes`,
+    notes: removed.map((r) => snapNote(r.note))
+  });
   notes = notes.filter((n) => !gone.has(n.id));
   openTabs = openTabs.filter((x) => !gone.has(x));
   if (selection.kind === 'notes' && selection.ids.some((x) => gone.has(x))) clearSelection();
@@ -435,6 +693,7 @@ async function removeNotes(ids) {
   pushHistory({
     label: removed.length === 1 ? `delete note "${removed[0].note.title || 'Untitled'}"` : `delete ${removed.length} notes`,
     undo: async () => {
+      trashDrop(trashId);
       const rs = removed.slice().sort((a, b) => a.index - b.index);
       for (const r of rs) notes.splice(Math.min(r.index, notes.length), 0, snapNote(r.note));
       const currentTabs = openTabs.slice();
@@ -442,10 +701,11 @@ async function removeNotes(ids) {
       for (const x of currentTabs) if (byId(x) && !openTabs.includes(x)) openTabs.push(x);
       await persist();
       await reopenAfterRestore(activeGone ? firstRestored : activeBefore, firstRestored);
+      return true;
     },
-    redo: async () => { await removeNotes(removed.map((r) => r.note.id)); }
+    redo: async () => { await removeNotes(removed.map((r) => r.note.id)); return true; }
   });
-  if (!historySuspended) flashNote(removed.length === 1 ? 'Note deleted — Ctrl+Z to undo' : `${removed.length} notes deleted — Ctrl+Z to undo`, true);
+  if (!historySuspended) flashNote(removed.length === 1 ? 'Note moved to Trash — Ctrl+Z to undo' : `${removed.length} notes moved to Trash — Ctrl+Z to undo`, true);
 }
 
 async function removeFolders(names) {
@@ -461,6 +721,12 @@ async function removeFolders(names) {
   const activeBefore = activeId;
   const firstRestored = removedNotes.length > 0
     ? removedNotes.slice().sort((a, b) => a.index - b.index)[0].note.id : null;
+  const trashId = trashPut({
+    kind: 'folders',
+    title: names.join(', '),
+    notes: removedNotes.map((r) => snapNote(r.note)),
+    folders: names.slice()
+  });
   notes = notes.filter((n) => !goneFolders.has(folderOf(n)));
   openTabs = openTabs.filter((x) => byId(x));
   if (p && Array.isArray(p.folders)) p.folders = p.folders.filter((f) => !goneFolders.has(f));
@@ -482,6 +748,7 @@ async function removeFolders(names) {
   pushHistory({
     label,
     undo: async () => {
+      trashDrop(trashId);
       const pp = activeProject();
       if (pp && foldersBefore) pp.folders = foldersBefore.slice();
       folderOrder = orderBefore.slice();
@@ -498,12 +765,13 @@ async function removeFolders(names) {
         else if (notes.length > 0) await openNote(sortedNotes()[0].id);
         else await showEmpty();
       } else renderTree();
+      return true;
     },
-    redo: async () => { await removeFolders(names.slice ? names.slice() : [...names]); }
+    redo: async () => { await removeFolders(names.slice ? names.slice() : [...names]); return true; }
   });
   if (!historySuspended) flashNote(nn === 0
-    ? 'Folder deleted (it was empty) — Ctrl+Z to undo'
-    : `Folder deleted — ${nn} note${nn === 1 ? '' : 's'} deleted too — Ctrl+Z to undo`, true);
+    ? 'Folder moved to Trash (it was empty) — Ctrl+Z to undo'
+    : `Folder moved to Trash — ${nn} note${nn === 1 ? '' : 's'} inside — Ctrl+Z to undo`, true);
 }
 
 async function renameNote(id) {
@@ -621,6 +889,69 @@ async function renameFolder(oldName, newName) {
   if (!historySuspended) flashNote('Folder renamed — Ctrl+Z to undo', true);
 }
 
+async function duplicateNote(id) {
+  const src = byId(id);
+  if (!src) return;
+  const copy = snapNote(src);
+  copy.id = uid();
+  copy.title = (src.title || 'Untitled') + ' copy';
+  copy.updatedAt = Date.now();
+  const idx = notes.indexOf(src);
+  notes.splice(idx + 1, 0, copy);
+  try { renumberFolder(folderOf(copy)); } catch (e) { /* order is best-effort */ }
+  selection = { kind: 'notes', ids: [copy.id] };
+  anchor = { kind: 'notes', id: copy.id };
+  await persist();
+  renderTree();
+  const created = snapNote(copy);
+  pushHistory({
+    label: `duplicate note "${src.title || 'Untitled'}"`,
+    undo: async () => { await removeNotes([created.id]); return true; },
+    redo: async () => {
+      if (!byId(created.id)) {
+        const at = notes.findIndex((n) => n.id === id);
+        notes.splice(at >= 0 ? at + 1 : notes.length, 0, snapNote(created));
+        selection = { kind: 'notes', ids: [created.id] };
+        anchor = { kind: 'notes', id: created.id };
+        await persist();
+        renderTree();
+      }
+      return true;
+    }
+  });
+  flashNote('Note duplicated — Ctrl+Z to undo', true);
+}
+
+// Per-folder sort: manual (drag order), A–Z, or recently edited.
+function folderSortMode(f) {
+  try {
+    const p = activeProject();
+    return (p && p.sorts && p.sorts[f]) || 'manual';
+  } catch (e) { return 'manual'; }
+}
+function setFolderSortMode(f, mode) {
+  const p = activeProject();
+  if (!p) return;
+  if (!p.sorts || typeof p.sorts !== 'object') p.sorts = {};
+  if (mode === 'manual') delete p.sorts[f];
+  else p.sorts[f] = mode;
+  persist();
+  renderTree();
+}
+function sortNotesForDisplay(f, list) {
+  const mode = folderSortMode(f);
+  const arr = list.slice();
+  if (mode === 'az') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' }) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  else if (mode === 'recent') arr.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  else arr.sort(byOrder);
+  return arr;
+}
+const SORT_MODES = [
+  ['manual', 'Manual order'],
+  ['az', 'A – Z'],
+  ['recent', 'Recently edited']
+];
+
 function noteMenu(n) {
   const multi = selection.kind === 'notes' && selection.ids.length > 1 && selection.ids.includes(n.id);
   if (multi) {
@@ -636,6 +967,7 @@ function noteMenu(n) {
     catch (e) { prompt('Room code:', code); }
   }});
   items.push({ label: 'Rename', action: () => renameNote(n.id) });
+  items.push({ label: 'Duplicate', action: () => duplicateNote(n.id) });
   items.push({ sep: true });
   items.push({ label: 'Delete note', danger: true, action: () => removeNotes([n.id]) });
   return items;
@@ -653,9 +985,16 @@ function folderMenu(f) {
     return [{ label: `Delete ${k} folders (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders(selection.ids.slice()) }];
   }
   const nk = countInside([f]);
+  const cur = folderSortMode(f);
   return [
     { label: 'New note here', action: () => { collapsed.delete(f); createNote(f, false); } },
     { label: 'Rename', action: () => { renamingFolder = f; renderTree(); } },
+    {
+      label: 'Sort', children: SORT_MODES.map(([v, name]) => ({
+        label: (cur === v ? '✓ ' : '') + name,
+        action: () => setFolderSortMode(f, v)
+      }))
+    },
     { label: collapsed.has(f) ? 'Expand' : 'Collapse', action: () => {
       if (collapsed.has(f)) collapsed.delete(f); else collapsed.add(f);
       persist();
@@ -976,7 +1315,7 @@ function renderTree() {
   }
 
   // Ungrouped notes live at the top, in plain sight.
-  const loose = (groups.get('') || []).slice().sort(byOrder).filter(matchQ);
+  const loose = sortNotesForDisplay('', groups.get('') || []).filter(matchQ);
   viewNotes = { '': loose.map((n) => n.id) };
   for (const n of loose) box.appendChild(noteRowEl(n));
 
@@ -1006,7 +1345,7 @@ function renderTree() {
   }
 
   for (const f of names) {
-    const items = (groups.get(f) || []).slice().sort(byOrder).filter(matchQ);
+    const items = sortNotesForDisplay(f, groups.get(f) || []).filter(matchQ);
     const total = (groups.get(f) || []).length;
     if (q && items.length === 0) continue;
     viewNotes[f] = items.map((n) => n.id);
@@ -3592,9 +3931,13 @@ const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_STAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 
 const ICON_CODE = '<svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" font-family="ui-monospace, Consolas, monospace">&lt;/&gt;</text></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+const ICON_BOX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><polyline points="1 3 1 8 23 8 23 3"/><line x1="10" y1="12" x2="14" y2="12"/></svg>';
 const SETTING_SECTIONS = [
   { id: 'recommended', title: 'Recommended', icon: ICON_STAR },
   { id: 'general', title: 'General', icon: ICON_SLIDERS },
+  { id: 'trash', title: 'Trash', icon: ICON_TRASH },
+  { id: 'backup', title: 'Backup', icon: ICON_BOX },
   { id: 'connection', title: 'Connection', icon: ICON_SHARE },
   { id: 'editor', title: 'Editor', icon: ICON_PEN },
   { id: 'toolbar', title: 'Toolbar', icon: ICON_LIST },
@@ -3923,6 +4266,33 @@ function updateConnRow() {
     st.classList.toggle('live', !!live);
   }
   if (btn) btn.textContent = live ? 'Disconnect' : 'Connect';
+  updateRelayDot(false);
+}
+let relayDotAt = 0, relayDotBusy = false;
+// One-glance sync health in the status bar: relay latency + who is here.
+async function updateRelayDot(force) {
+  const el = $('relayState');
+  if (!el) return;
+  if (!force && Date.now() - relayDotAt < 15000) return;
+  if (relayDotBusy) return;
+  if (settings.mpDisabled) { el.textContent = ''; el.className = ''; return; }
+  relayDotBusy = true;
+  try {
+    const d = await checkRelayDetailed(activeRelayUrl());
+    relayDotAt = Date.now();
+    if (!el.isConnected) return;
+    const n = livePeerCount();
+    const peers = n === 0 ? 'just you' : n + (n === 1 ? ' peer' : ' peers');
+    if (!d.ok) {
+      el.textContent = 'relay offline · ' + peers;
+      el.className = 'bad';
+    } else {
+      el.textContent = `relay ${d.ms}ms · ` + peers;
+      el.className = d.ms > 1200 ? 'warn' : 'ok';
+    }
+    el.title = activeRelayUrl() + (d.ok ? '' : ' — ' + d.reason);
+  } catch (e) { /* best-effort dot */ }
+  finally { relayDotBusy = false; }
 }
 const MP_KEY = 'plainnotes.multiplayer.open';
 function setRightbar(open) {
@@ -4342,6 +4712,104 @@ const SETTING_DEFS = [
       wrap.appendChild(ver);
       wrap.appendChild(btn);
       wrap.appendChild(st);
+      host.appendChild(wrap);
+    }
+  },
+  {
+    id: 'trashList', section: 'trash', title: 'Deleted notes and folders', icon: ICON_TRASH,
+    desc: 'Soft-deleted items live here 30 days, then vanish for good. Restore brings everything back; Delete forever does not.',
+    keywords: 'trash deleted restore recover bin recycle remove permanent empty soft delete',
+    control(host) {
+      const wrap = document.createElement('div');
+      wrap.className = 'trash-wrap';
+      const bar = document.createElement('div');
+      bar.className = 'trash-bar';
+      const items = trashOf();
+      const info = document.createElement('span');
+      info.className = 'set-status';
+      info.textContent = items.length === 0 ? 'Trash is empty' : `${items.length} item${items.length === 1 ? '' : 's'} · auto-deletes after ${TRASH_DAYS} days`;
+      bar.appendChild(info);
+      if (items.length > 0) {
+        const empty = document.createElement('button');
+        empty.type = 'button';
+        empty.className = 'btn small danger';
+        empty.textContent = 'Empty Trash';
+        empty.addEventListener('click', async () => { await emptyTrash(); });
+        bar.appendChild(empty);
+      }
+      wrap.appendChild(bar);
+      for (const e of items) {
+        const row = document.createElement('div');
+        row.className = 'trash-row';
+        const kb = trashBytes(e) / 1024;
+        const kbS = kb < 10 ? kb.toFixed(1) : Math.round(kb).toString();
+        const nn = (e.notes || []).length;
+        const words = trashWords(e);
+        const folders = (e.folders && e.folders.length) ? ` · in ${e.folders.join(', ').slice(0, 60)}` : '';
+        const t = document.createElement('div');
+        t.className = 'trash-title';
+        t.textContent = (e.kind === 'folders' ? '📁 ' : '📄 ') + (e.title || 'Untitled');
+        t.title = t.textContent;
+        const meta = document.createElement('div');
+        meta.className = 'trash-meta';
+        meta.textContent = `${e.kind === 'folders' ? `${e.folders ? e.folders.length : 0} folder${e.folders && e.folders.length === 1 ? '' : 's'} · ` : ''}${nn} note${nn === 1 ? '' : 's'} · ${kbS} KB${words ? ` · ${words} words` : ''}${folders} · deleted ${trashAge(e)} · ${trashLeft(e)}`;
+        const btns = document.createElement('span');
+        btns.className = 'trash-btns';
+        const rs = document.createElement('button');
+        rs.type = 'button';
+        rs.className = 'btn small';
+        rs.textContent = 'Restore';
+        rs.addEventListener('click', async () => { await restoreTrashEntry(e.id); });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn small danger';
+        del.textContent = 'Delete forever';
+        del.addEventListener('click', async () => { await deleteTrashEntryForever(e.id); });
+        btns.appendChild(rs);
+        btns.appendChild(del);
+        row.appendChild(t);
+        row.appendChild(meta);
+        row.appendChild(btns);
+        wrap.appendChild(row);
+      }
+      host.appendChild(wrap);
+    }
+  },
+  {
+    id: 'backupCtl', section: 'backup', title: 'Backups', icon: ICON_BOX,
+    desc: 'Automatic safety copies on this laptop every few minutes. Restore replaces everything with the newest copy.',
+    keywords: 'backup restore save copy safety auto temp file recover lost data',
+    control(host) {
+      const wrap = document.createElement('span');
+      wrap.style.display = 'flex';
+      wrap.style.alignItems = 'center';
+      wrap.style.gap = '7px';
+      wrap.style.flexWrap = 'wrap';
+      const st = document.createElement('span');
+      st.className = 'set-status';
+      const when = settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
+      st.textContent = when ? 'saved ' + when : 'no backup yet';
+      st.title = settings.lastBackupPath || (hasNeutralino() ? 'temp folder' : 'this browser');
+      const now = document.createElement('button');
+      now.type = 'button';
+      now.className = 'btn small';
+      now.textContent = 'Backup now';
+      now.addEventListener('click', async () => {
+        now.disabled = true;
+        try {
+          const p = await backupNow(false);
+          st.textContent = p ? 'saved just now' : 'backup failed';
+          st.title = settings.lastBackupPath || '';
+        } finally { now.disabled = false; }
+      });
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'btn small';
+      back.textContent = 'Restore…';
+      back.addEventListener('click', async () => { await restoreBackupFlow(); });
+      wrap.appendChild(st);
+      wrap.appendChild(now);
+      wrap.appendChild(back);
       host.appendChild(wrap);
     }
   },
@@ -5294,6 +5762,14 @@ async function boot() {
     if (p.leaderboard === undefined) p.leaderboard = true;
     if (!p.lbSelf || typeof p.lbSelf !== 'object') p.lbSelf = {};
     if (!Array.isArray(p.folderOrder)) p.folderOrder = [];
+    if (!p.sorts || typeof p.sorts !== 'object') p.sorts = {};
+    if (!Array.isArray(p.trash)) p.trash = [];
+    else {
+      // Auto-expire: anything older than 30 days is gone for good.
+      const cut = Date.now() - TRASH_DAYS * 86400000;
+      const kept = p.trash.filter((e) => (e && e.deletedAt ? e.deletedAt : Date.now()) >= cut);
+      if (kept.length !== p.trash.length) p.trash = kept;
+    }
     for (const n of p.notes) { if (n.folder === undefined) n.folder = null; }
     if (p.notes.some((n) => typeof n.order !== 'number')) {
       const byF = {};
@@ -5395,6 +5871,11 @@ async function boot() {
     }
     if (lbDirty && session && session.online) broadcastLb();
   }, 5000);
+  // Safety copies: first one shortly after boot, then every 5 minutes.
+  // Restore looks in the same place; if nothing is there it says so.
+  setTimeout(() => { backupNow(true).catch(() => {}); }, 20000);
+  setInterval(() => { backupNow(true).catch(() => {}); }, 5 * 60 * 1000);
+  setInterval(() => { updateRelayDot(true); }, 30000);
 
   $('search').addEventListener('input', renderTree);
   $('toolSearch').addEventListener('click', () => $('search').focus());

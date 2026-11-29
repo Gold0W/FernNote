@@ -187,12 +187,20 @@ input[type="text"]::placeholder { color: var(--faint); }
 }
 #tabs { display: flex; gap: 4px; overflow-x: auto; flex: 1; scrollbar-width: thin; }
 .tab {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px; position: relative;
   background: transparent; border: 1px solid transparent; border-bottom: 0;
   border-radius: 9px 9px 0 0; color: var(--muted);
   padding: 8px 8px 8px 13px; font-size: 13px; cursor: pointer; white-space: nowrap; max-width: 200px;
   transition: background var(--ease), color var(--ease);
 }
+/* tab strip drop lines: vertical bars between tabs, same accent as the tree */
+.tab.drop-before::before, .tab.drop-after::after {
+  content: ''; position: absolute; top: 6px; bottom: 6px; width: 2px;
+  background: var(--accent); border-radius: 2px; pointer-events: none;
+  box-shadow: 0 0 8px rgba(184, 176, 161, 0.5);
+}
+.tab.drop-before::before { left: -3px; }
+.tab.drop-after::after { right: -3px; }
 .tab:hover { background: var(--hover); color: var(--ink); }
 .tab.active { background: var(--bg); color: var(--ink); border-color: var(--line-soft); }
 .tab .x {
@@ -232,6 +240,9 @@ input[type="text"]::placeholder { color: var(--faint); }
 .status-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .status-left { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .status-left .sep-dot { opacity: 0.5; }
+#relayState.ok { color: #9fbf9f; }
+#relayState.warn { color: #c9a86a; }
+#relayState.bad { color: #d98f8f; }
 .conn-dot { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; transition: background var(--ease), border-color var(--ease); }
 .conn-dot:hover { background: rgba(255, 255, 255, 0.12); }
 .conn-dot .dot { width: 9px; height: 9px; border-radius: 50%; background: #c05a5a; transition: background var(--ease), box-shadow var(--ease); }
@@ -335,6 +346,13 @@ input[type="text"]::placeholder { color: var(--faint); }
 .ctx-item:hover { background: rgba(255, 255, 255, 0.07); }
 .ctx-item.danger { color: var(--danger); }
 .ctx-item.danger:hover { background: rgba(192, 122, 110, 0.15); }
+.ctx-item.has-sub .ctx-arrow { float: right; color: var(--faint); margin-left: 18px; }
+.ctx-sub {
+  position: fixed; z-index: 351; min-width: 170px;
+  background: #2b2b2b; border: 1px solid var(--line); border-radius: 11px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  padding: 5px; display: flex; flex-direction: column; gap: 1px;
+}
 .ctx-sep { height: 1px; background: var(--line-soft); margin: 4px 9px; }
 .ctx-header { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 8px 11px 4px; letter-spacing: 0.2px; }
 
@@ -485,6 +503,15 @@ select.set-select option { background: #2b2b2b; color: var(--ink); }
 .relay-wrap { display: flex; flex-direction: column; gap: 7px; width: 100%; }
 .relay-wrap .relay-input { width: 100%; }
 .relay-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+/* trash vault: full-width rows under the one-line header */
+.set-row[data-setting="trashList"] { flex-direction: column; align-items: stretch; gap: 8px; }
+.set-row[data-setting="trashList"] .set-control { width: 100%; }
+.trash-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.trash-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.trash-row { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line-soft); border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.trash-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trash-meta { font-size: 11.5px; color: var(--faint); line-height: 1.5; }
+.trash-btns { display: flex; gap: 7px; margin-top: 4px; flex-wrap: wrap; }
 .set-res-sec { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--faint); text-transform: uppercase; margin: 14px 0 2px; }
 .set-res-sec:first-child { margin-top: 2px; }
 .set-res-item { display: block; width: 100%; background: transparent; border: 0; border-radius: 8px; color: var(--ink); font: inherit; font-size: 13px; text-align: left; padding: 8px 10px 8px 22px; margin-left: 6px; cursor: pointer; transition: background var(--ease); }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.13 — duplicate, sorts, tab drag, Trash, relay dot, backups
+- Right-click a note → Duplicate; right-click a folder → Sort ▸ Manual / A–Z / Recently edited
+- Tabs drag left/right with the same accent drop lines as the tree
+- Deleted notes and folders go to Settings → Trash with size, words, age and days left; Restore, Delete forever, Empty, auto-gone after 30 days
+- Status bar shows relay latency and peer count at a glance (green/amber/red)
+- Automatic backups on this laptop every 5 minutes; Restore finds the newest copy or says so
+
 ## 1.2.12 — Docs-style drag lines, Notepad on taskbar drop
 - Drop position is now a full-width accent line (before/after) with a floating pill under the cursor, like Google Docs tabs
 - Only the open note gets the outline; selected notes stay flat gray
