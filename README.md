@@ -7,22 +7,29 @@ Near-black like Obsidian, with a folder tree and tabs inspired by it — not a c
 
 Built with AI assistance — see the note at the bottom.
 
-## Run it
+## Run it (no building needed)
 
-**Windows:** double-click `dist/plainnotes/plainnotes-win_x64.exe`
-(keep `resources.neu` next to it). Linux and macOS binaries ship in the same
-folder. First launch needs WebView2, which ships with Windows 10/11.
+1. Download the file for your computer from the
+   [releases page](https://github.com/Gold0W/PlainNotes/releases) —
+   **ignore the "Source code" files at the bottom, those are for developers.**
+   You want `PlainNotes-win64.zip` (Windows) or
+   `PlainNotes-linux-x64.tar.gz` (Linux).
+2. Unzip it anywhere you like.
+3. Double-click **PlainNotes.exe** (Windows) or **Start-PlainNotes.sh**
+   (Linux). That is the whole install — no setup, no admin rights, no
+   account. Keep all the files in the folder together.
 
-No installer, no admin rights, no account. Everything is stored on your
-computer; sync is peer-to-peer.
+First launch needs a web view: ships with Windows 10/11; on Linux install
+WebKit2GTK first (e.g. `sudo apt install libwebkit2gtk-4.1-0`). Everything
+is stored on your computer; sync is peer-to-peer.
 
-Double-click `Start PlainNotes.cmd` in the project folder for a shortcut,
-or grab a ready-made download from the
-[releases page](https://github.com/Gold0W/PlainNotes/releases)
-(`PlainNotes-win64.zip` for Windows, `PlainNotes-linux-x64.tar.gz` for
-Linux) — unpack anywhere and run the exe (Windows) or `Start-PlainNotes.sh`
-(Linux; needs WebKit2GTK, e.g. `sudo apt install libwebkit2gtk-4.1-0`).
-Keep all files in the folder together.
+<details>
+<summary>Running from source (developers)</summary>
+
+`node scripts/build-safe.cjs`, then
+`dist/plainnotes/plainnotes-win_x64.exe` (keep `resources.neu` next to
+it). Never ship with a raw `vite build` — it wipes app storage.
+</details>
 
 ## What you get
 

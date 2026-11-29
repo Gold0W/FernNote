@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+- Real download experience: the Windows zip now ships `PlainNotes.exe`
+  (proper name, app icon stamped on the file) — no more `.cmd` launcher,
+  which is deleted from the repo
+- Linux tarball gains a `PlainNotes.desktop` launcher entry
+- README rewritten normal-user-first: which file to download, ignoring
+  the "Source code" archives, 1-2-3 start steps
+
 ## 1.0.2
 - Fix Account settings crashing with "Could not load": the Profile block
   used document-wide lookups while settings rows are still detached; all
