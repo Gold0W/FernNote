@@ -700,13 +700,33 @@ function clearDropMarks() {
   document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
 let dragPayload = null; // {kind:'note'|'folder', id}
+let dragGhost = null;
+function noteDragLabel(id) {
+  const n = byId(id);
+  const t = (n && n.title) || (dragPayload && dragPayload.kind === 'folder' ? dragPayload.id : '') || 'Untitled';
+  return String(t).slice(0, 60);
+}
 function startRowDrag(e, kind, id, el) {
   dragPayload = { kind, id };
   try {
     e.dataTransfer.setData('application/x-plainnotes', JSON.stringify({ kind, id }));
     e.dataTransfer.effectAllowed = 'move';
+    // Floating pill under the cursor (Google Docs style) instead of the
+    // browser's default semi-transparent screenshot.
+    try {
+      const g = document.createElement('div');
+      g.className = 'drag-ghost';
+      g.textContent = (kind === 'folder' ? '📁 ' : '📄 ') + noteDragLabel(id);
+      document.body.appendChild(g);
+      dragGhost = g;
+      e.dataTransfer.setDragImage(g, 24, 20);
+    } catch (err) { /* default drag image */ }
   } catch (err) { dragPayload = null; }
   el.classList.add('dragging');
+}
+function clearDragGhost() {
+  try { if (dragGhost && dragGhost.parentNode) dragGhost.parentNode.removeChild(dragGhost); } catch (e) {}
+  dragGhost = null;
 }
 function rowDragOver(e, kind, el) {
   if (!dragPayload) return;
@@ -3701,6 +3721,46 @@ async function copyInvite() {
   try { await navigator.clipboard.writeText(text); return true; }
   catch (e) { prompt('Copy invite:', text); return false; }
 }
+// Taskbar-drop: note as plain text for Notepad (kladblok).
+function notePlainText(n) {
+  const title = (n && n.title) || 'Untitled';
+  try {
+    const d = document.createElement('div');
+    d.innerHTML = (n && n.html) || '';
+    const body = d.innerText || d.textContent || '';
+    return title + '\n\n' + body.replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  } catch (e) {
+    return title + '\n';
+  }
+}
+// Returns true when Notepad actually opened. Checks the app exists first;
+// `start ""` detaches so the app never waits on Notepad closing.
+async function openNoteInNotepad(n) {
+  if (!hasNeutralino()) {
+    flashNote('Notepad needs the desktop app', true);
+    return false;
+  }
+  const NL = window.Neutralino;
+  try {
+    await NL.os.execCommand('where notepad.exe');
+  } catch (e) {
+    flashNote('Windows Notepad (kladblok) not found', true);
+    return false;
+  }
+  try {
+    const tmp = await NL.os.getPath('temp');
+    const sep = tmp.indexOf('\\') >= 0 ? '\\' : '/';
+    const name = cleanFolder((n && n.title) || 'note').slice(0, 50) || 'note';
+    const file = tmp + sep + 'FernNote-' + name + '.txt';
+    await NL.filesystem.writeFile(file, notePlainText(n));
+    await NL.os.execCommand('cmd /c start "" notepad "' + (file ? file.replace(/"/g, '') : '') + '"');
+    flashNote('Opened in Notepad', true);
+    return true;
+  } catch (e) {
+    flashNote('Could not open Notepad — popped up instead', true);
+    return false;
+  }
+}
 async function resetMyStats() {
   const p = activeProject();
   if (!p) return;
@@ -4381,9 +4441,9 @@ const SETTING_DEFS = [
     }
   },
   {
-    id: 'taskbarEgg', section: 'general', title: 'Taskbar drop easter egg',
-    desc: 'Off by default. When on, dragging a note out of the window and letting go pops FernNote back up.',
-    keywords: 'taskbar drag drop easter egg fun focus window popup',
+    id: 'taskbarEgg', section: 'general', title: 'Taskbar drop opens Notepad',
+    desc: 'Off by default. When on, dragging a note out of the window and letting go opens it as a .txt in Windows Notepad (kladblok) — checked first, so nothing happens without it. Without Notepad, FernNote just pops back up.',
+    keywords: 'taskbar drag drop notepad kladblok notes txt easter egg fun focus window popup',
     control(host) {
       host.appendChild(switchControl(!!(settings.fun && settings.fun.taskbarPop), (v) => {
         settings.fun = Object.assign({}, settings.fun, { taskbarPop: v });
@@ -5620,12 +5680,22 @@ async function boot() {
   document.addEventListener('dragleave', () => { dragExitedWindow = true; });
   document.addEventListener('drop', () => { dragExitedWindow = false; });
   document.addEventListener('dragend', async () => {
+    const dropped = dragPayload;
     clearDropMarks();
     dragPayload = null;
+    clearDragGhost();
     document.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging'));
     if (!dragExitedWindow) return;
     dragExitedWindow = false;
     if (!(settings.fun && settings.fun.taskbarPop)) return;
+    // Taskbar-drop: open the dropped NOTE in Windows Notepad (kladblok) —
+    // plain .txt so Notepad can read it. Falls back to popping FernNote up.
+    if (dropped && dropped.kind === 'note') {
+      try {
+        const n = byId(dropped.id);
+        if (n && await openNoteInNotepad(n)) return;
+      } catch (e) { /* fall through to focus */ }
+    }
     try {
       if (hasNeutralino() && window.Neutralino && window.Neutralino.window) {
         try { await window.Neutralino.window.show(); } catch (e) { /* already visible */ }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.12 — Docs-style drag lines, Notepad on taskbar drop
+- Drop position is now a full-width accent line (before/after) with a floating pill under the cursor, like Google Docs tabs
+- Only the open note gets the outline; selected notes stay flat gray
+- Taskbar drop opens the note as .txt in Windows Notepad (checked first, falls back to popping FernNote up)
+
 ## 1.2.11 — hunter round 2: editor undo, no lost keystrokes
 - Editor body has real undo again (Yjs-backed Ctrl+Z / toolbar), remote peer typing no longer pollutes your stats
 - Opening notes fast no longer renders the wrong note or saves into it; peer content gets a beat to arrive before "empty" is decided
