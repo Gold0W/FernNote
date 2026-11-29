@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.8 — shorter text, fixed update popup
+- Update popup fixed: buttons no longer overflow (Later / Skip /
+  Update & restart, wrapping row), and the body is one short line —
+  boilerplate stripped, capped at 140 chars
+- Relay row shortened and stacked: one-line desc, text above with the
+  input box full-width below it, short statuses throughout
+
 ## 1.2.7 — Auto message that says what to do
 - The Relay Auto "no relay found" status now carries the fix with it
   (start command + "then Auto again") instead of leaving the start step in

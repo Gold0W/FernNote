@@ -3798,11 +3798,21 @@ async function fetchLatestRelease() {
 }
 
 let updateInfoCache = null;
+// One short line for the popup: first real line, boilerplate stripped,
+// capped so the modal never turns into a wall of text.
+function shortUpdateLine(notes) {
+  const skip = /download one file|ignore the source code|windows users take|linux users take|unzip anywhere/i;
+  for (const raw of String(notes || '').split('\n')) {
+    const s = raw.trim().replace(/^-+\s*/, '').replace(/^#+\s*/, '');
+    if (!s || skip.test(s)) continue;
+    return s.length > 140 ? s.slice(0, 137).trimEnd() + '…' : s;
+  }
+  return 'A newer build is published on GitHub.';
+}
 function showUpdatePopup(info) {
   updateInfoCache = info;
   $('updateTitle').textContent = 'FernNote ' + info.tag + ' is available';
-  const firstLine = (info.notes || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || 'A newer build is published on GitHub.';
-  $('updateBody').textContent = 'You have v' + appVersion() + '. ' + firstLine;
+  $('updateBody').textContent = 'v' + appVersion() + ' → ' + info.tag + ': ' + shortUpdateLine(info.notes);
   openModal('update');
 }
 
@@ -4193,21 +4203,20 @@ const SETTING_DEFS = [
   },
   {
     id: 'relay', section: 'connection', title: 'Relay address', icon: ICON_ACTIVITY,
-    desc: 'Shared introducer both friends must use. Empty = this machine only (ws://127.0.0.1:4444). For internet sync, put one relay on a VPS / Tailscale / LAN host (node f2f/relay.cjs 4444 0.0.0.0, or behind Caddy for wss://) and paste the SAME ws:// or wss:// address here on both sides, then reconnect. Auto probes this machine for a reachable relay and picks the fastest one.',
+    desc: 'Both friends use the same address. Empty = this PC only. Auto finds it.',
     keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port auto find best',
     control(host) {
       const wrap = document.createElement('span');
-      wrap.style.display = 'flex';
-      wrap.style.alignItems = 'center';
-      wrap.style.gap = '7px';
-      wrap.style.flexWrap = 'wrap';
+      wrap.className = 'relay-wrap';
       const input = document.createElement('input');
       input.type = 'text';
-      input.style.width = '210px';
-      input.placeholder = 'empty = this machine only';
+      input.className = 'relay-input';
+      input.placeholder = 'empty = this PC only';
       input.autocomplete = 'off';
       input.spellcheck = false;
       input.value = (settings.relayUrl || '');
+      const row = document.createElement('span');
+      row.className = 'relay-row';
       const st = document.createElement('span');
       st.className = 'set-status';
       const test = document.createElement('button');
@@ -4235,7 +4244,7 @@ const SETTING_DEFS = [
         if (!raw) {
           settings.relayUrl = '';
           await persistSettings();
-          st.textContent = 'using this machine only';
+          st.textContent = 'this PC only';
           if (session && session.online) {
             try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
           }
@@ -4243,14 +4252,14 @@ const SETTING_DEFS = [
           return;
         }
         const norm = normalizeRelayUrl(raw);
-        if (!norm) { st.textContent = 'not a relay address'; flashNote('That is not a relay address — try ws://host:4444', true); return; }
+        if (!norm) { st.textContent = 'bad address'; flashNote('Not an address — try ws://host:4444', true); return; }
         settings.relayUrl = norm === F2F_RELAY_URL ? '' : norm;
         input.value = settings.relayUrl;
         await persistSettings();
         st.textContent = 'checking…';
         const ok = await checkRelay(activeRelayUrl());
         st.textContent = ok ? 'relay online' : 'relay offline';
-        if (!ok) flashNote('Relay offline — start it on that host, then both sides reconnect', true);
+        if (!ok) flashNote('Relay offline — start it, then reconnect', true);
         else if (session && session.online) {
           try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
         }
@@ -4268,16 +4277,16 @@ const SETTING_DEFS = [
           if (found.best) {
             await applyRelay(found.best.url);
             st.textContent = found.best.url === F2F_RELAY_URL
-              ? 'best: this machine (' + found.best.ms + 'ms)'
+              ? 'best: this PC (' + found.best.ms + 'ms)'
               : 'best: ' + found.best.url + ' (' + found.best.ms + 'ms)';
             flashNote(found.best.url === F2F_RELAY_URL
-              ? 'Auto: this-machine relay is fastest (' + found.best.ms + 'ms) — friends need the same shared address to join you'
-              : 'Auto: using ' + found.best.url + ' (' + found.best.ms + 'ms) — use the SAME address on both sides', true);
+              ? 'Fastest: this PC (' + found.best.ms + 'ms) — friends need the same address'
+              : 'Using ' + found.best.url + ' — same address on both sides', true);
           } else {
             const tried = found.candidates.length;
-            st.textContent = 'no relay found (' + tried + ' tried) — start: node f2f/relay.cjs 4444 0.0.0.0, then Auto again';
-            st.title = 'Auto probed ' + tried + ' addresses (localhost + this-machine IPs) and none answered. Start the relay and press Auto again.';
-            flashNote('Auto tried ' + tried + ' addresses, none answered — start one: node f2f/relay.cjs 4444 0.0.0.0 (leave it running), then press Auto again', true);
+            st.textContent = 'none found — start relay, then Auto';
+            st.title = 'Probed ' + tried + ' addresses, none answered. Run: node f2f/relay.cjs 4444 0.0.0.0, leave it running, press Auto again.';
+            flashNote('No relay answered — run: node f2f/relay.cjs 4444 0.0.0.0, then Auto again', true);
           }
         } catch (e) {
           st.textContent = prev || 'relay offline';
@@ -4288,11 +4297,12 @@ const SETTING_DEFS = [
         }
       });
       wrap.appendChild(input);
-      wrap.appendChild(test);
-      wrap.appendChild(auto);
-      wrap.appendChild(st);
+      row.appendChild(test);
+      row.appendChild(auto);
+      row.appendChild(st);
+      wrap.appendChild(row);
       host.appendChild(wrap);
-      checkRelay(activeRelayUrl()).then((ok) => { st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'using this machine only'; });
+      checkRelay(activeRelayUrl()).then((ok) => { st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'this PC only'; });
     }
   },
   {
