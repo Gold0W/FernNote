@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.10 — updater grabs the file from GitHub
+- Update & restart downloads straight from the version-exact GitHub file link (API asset URL first, download link as backup)
+- Download verified by size before installing; failures say why and open the file link
+
 ## 1.2.9 — hunter sweep: no more silent empty rooms
 - Joining with a bare code into a locked room now warns first (same code + no password = alone in an empty copy)
 - Upgrades no longer password-protect old public rooms (old invites keep working); new rooms still get a secret + host

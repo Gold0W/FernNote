@@ -3951,35 +3951,57 @@ function currentPlatform() {
 }
 
 async function runUpdate(info) {
-  const openPage = () => {
-    if (!info || !info.pageUrl) { flashNote('No download page for this build', true); return; }
-    flashNote('Opening the download page — grab the build for your system', true);
+  const fileFor = (plat) => plat === 'Windows' ? 'FernNote-win64.zip'
+    : plat === 'Linux' ? 'FernNote-linux-x64.tar.gz' : null;
+  // Version-exact GitHub file link — needs no API metadata, survives renames
+  // of nothing (names are fixed by make-release.cjs).
+  const directUrl = (tag, file) => 'https://github.com/Gold0W/FernNote/releases/download/' + tag + '/' + file;
+  const openUrl = (url, why) => {
+    if (!url) { flashNote('No download for this build', true); return; }
+    flashNote(why || 'Opening the download — save it over the app folder', true);
     try {
-      if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(info.pageUrl);
-      else window.open(info.pageUrl, '_blank');
+      if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(url);
+      else window.open(url, '_blank');
     } catch (e) {}
   };
   const plat = currentPlatform();
-  const asset = plat === 'Windows' ? info.win : (plat === 'Linux' ? info.lin : null);
-  if (!asset || !asset.url || !hasNeutralino()) { await openPage(); return; }
-  flashNote('Downloading FernNote ' + info.tag + '…', true);
-  let buf;
-  try {
-    const r = await fetch(asset.url, { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    buf = await r.arrayBuffer();
-    if (!buf || buf.byteLength < 100000) throw new Error('too small');
-  } catch (e) {
-    flashNote('Download failed — opening the release page instead', true);
-    await openPage();
+  const file = fileFor(plat);
+  if (!file) {
+    openUrl(info && info.pageUrl, 'No automatic build for this system — opening downloads…');
     return;
   }
-  flashNote('Installing — FernNote will restart', true);
+  const asset = plat === 'Windows' ? info.win : info.lin;
+  if (!hasNeutralino()) { openUrl(directUrl(info.tag, file), 'Opening the file — replace the app folder with it'); return; }
+  // Grab the file straight from the GitHub release link. Try the API's exact
+  // asset URL first, then the version-exact download link as backup.
+  const urls = [];
+  if (asset && asset.url) urls.push(asset.url);
+  urls.push(directUrl(info.tag, file));
+  flashNote('Downloading FernNote ' + info.tag + '…', true);
+  let buf = null, lastErr = '';
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { cache: 'no-store', redirect: 'follow' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const b = await r.arrayBuffer();
+      const want = (asset && asset.size) || 0;
+      const minOk = want > 0 ? Math.max(100000, Math.floor(want * 0.9)) : 100000;
+      if (!b || b.byteLength < minOk) throw new Error('too small (' + (b ? b.byteLength : 0) + ' bytes)');
+      buf = b;
+      break;
+    } catch (e) {
+      lastErr = String((e && e.message) || e).slice(0, 60);
+    }
+  }
+  if (!buf) {
+    openUrl(directUrl(info.tag, file), 'Download failed' + (lastErr ? ' (' + lastErr + ')' : '') + ' — opened the file link instead');
+    return;
+  }
+  flashNote('Downloaded — installing, FernNote will restart', true);
   try {
-    await stageAndRelaunchUpdate(asset.name, buf);
+    await stageAndRelaunchUpdate(file, buf);
   } catch (e) {
-    flashNote('Could not install automatically — opening the download page', true);
-    await openPage();
+    openUrl(directUrl(info.tag, file), 'Install failed — opened the file link instead');
   }
 }
 
