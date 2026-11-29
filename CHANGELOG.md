@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.11 — hunter round 2: editor undo, no lost keystrokes
+- Editor body has real undo again (Yjs-backed Ctrl+Z / toolbar), remote peer typing no longer pollutes your stats
+- Opening notes fast no longer renders the wrong note or saves into it; peer content gets a beat to arrive before "empty" is decided
+- Paste-to-code refuses when the text moved; symbols button works; diagnostics capped; titles don't stutter
+- Storage failures say so (no more fake "saved"); close-window saves win on reload via timestamps; dead save/word/peer readouts live in the shell
+- Drags are undoable and clear redo; deselect anchor can't over-delete; new projects start with clean history; filtered drops can't misplace
+
 ## 1.2.10 — updater grabs the file from GitHub
 - Update & restart downloads straight from the version-exact GitHub file link (API asset URL first, download link as backup)
 - Download verified by size before installing; failures say why and open the file link

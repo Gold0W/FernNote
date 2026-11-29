@@ -71,6 +71,8 @@ let renamingFolder = null; // folder name currently being renamed inline in the 
 let editor = null;
 let session = null;
 let saveTimer = null;
+let titleTreeTimer = null; // tree refresh lags title typing by a beat so typing stays smooth
+let openNoteSeq = 0; // generation guard: a slow open never renders over a newer one
 let live = false;
 let settings = { name: 'user', color: 'auto', avatar: null, autoStart: true, room: null };
 // Multi-select: kind is 'notes' | 'folders' | null. Files and folders never mix.
@@ -173,9 +175,19 @@ async function persist() {
   const sv = $('saved');
   if (sv) sv.textContent = 'saving…';
   syncProjectState();
-  await saveProjects(projects);
-  await saveActiveProjectId(activeProjectId);
+  let ok = false;
+  try {
+    ok = (await saveProjects(projects)) && (await saveActiveProjectId(activeProjectId));
+  } catch (e) {
+    ok = false;
+  }
+  if (!ok) {
+    if (sv) sv.textContent = 'save failed — disk full?';
+    flashNote('Could not save — storage is full or blocked. Free space, then Ctrl+S.', true);
+    return false;
+  }
   if (sv) sv.textContent = 'saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  return true;
 }
 function persistSync() {
   flushCurrent();
@@ -235,6 +247,7 @@ function renderTabs() {
 }
 
 async function closeTab(id) {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   openTabs = openTabs.filter((x) => x !== id && byId(x));
   if (activeId === id) {
     if (openTabs.length > 0) await openNote(openTabs[openTabs.length - 1]);
@@ -256,13 +269,19 @@ function clearSelection() {
 function toggleSelect(kind, id) {
   if (selection.kind !== kind) {
     selection = { kind, ids: [id] };
+    anchor = { kind, id };
   } else if (selection.ids.includes(id)) {
     selection.ids = selection.ids.filter((x) => x !== id);
     if (selection.ids.length === 0) selection.kind = null;
+    // A deselected anchor must die with the selection: otherwise a later
+    // Shift-click resurrects a note already removed (over-delete).
+    anchor = selection.kind === kind && selection.ids.length > 0
+      ? { kind, id: selection.ids[selection.ids.length - 1] }
+      : null;
   } else {
     selection.ids.push(id);
+    if (!anchor || anchor.kind !== kind) anchor = { kind, id };
   }
-  if (!anchor || anchor.kind !== kind) anchor = { kind, id };
   renderTree();
 }
 function rangeSelect(kind, id) {
@@ -359,22 +378,40 @@ async function reopenAfterRestore(preferId, fallbackId) {
   renderTree();
 }
 async function appUndo() {
-  const e = undoStack.pop();
+  const e = undoStack[undoStack.length - 1];
   if (!e) { flashNote('Nothing to undo', true); return; }
+  // Validate BEFORE popping: a dead entry is discarded without yanking you
+  // anywhere, and a live one is popped only once it will actually run.
+  if (!projects.some((p) => p.id === e.projectId)) {
+    undoStack.pop();
+    flashNote(`That change was in the deleted project "${e.projectName || 'project'}" — nothing to undo`, true);
+    return;
+  }
+  undoStack.pop();
   if (!(await ensureEntryProject(e, 'undo'))) return;
   historySuspended = true;
-  try { await e.undo(); } finally { historySuspended = false; }
-  redoStack.push(e);
-  flashNote('Undid: ' + e.label, true);
+  let ok = false;
+  try { ok = (await e.undo()) !== false; } catch (err) { ok = false; }
+  finally { historySuspended = false; }
+  if (ok) { redoStack.push(e); flashNote('Undid: ' + e.label, true); }
+  else flashNote('Nothing to undo — it already changed', true);
 }
 async function appRedo() {
-  const e = redoStack.pop();
+  const e = redoStack[redoStack.length - 1];
   if (!e) { flashNote('Nothing to redo', true); return; }
+  if (!projects.some((p) => p.id === e.projectId)) {
+    redoStack.pop();
+    flashNote(`That change was in the deleted project "${e.projectName || 'project'}" — nothing to redo`, true);
+    return;
+  }
+  redoStack.pop();
   if (!(await ensureEntryProject(e, 'redo'))) return;
   historySuspended = true;
-  try { await e.redo(); } finally { historySuspended = false; }
-  undoStack.push(e);
-  flashNote('Redid: ' + e.label, true);
+  let ok = false;
+  try { ok = (await e.redo()) !== false; } catch (err) { ok = false; }
+  finally { historySuspended = false; }
+  if (ok) { undoStack.push(e); flashNote('Redid: ' + e.label, true); }
+  else flashNote('Nothing to redo — it already changed', true);
 }
 
 async function removeNotes(ids) {
@@ -478,9 +515,11 @@ async function renameNote(id) {
 
 // Keep the title input snug against its text so the toolbar buttons sit
 // close to the name instead of at the end of a wide empty field.
+// Width counts wide chars (CJK/emoji) double — length alone clips them.
 function sizeDocTitle() {
   const t = $('docTitle');
-  t.size = Math.max(3, Math.min(28, (t.value || '').length + 1));
+  const w = [...(t.value || '')].reduce((a, c) => a + (c.codePointAt(0) > 0xff ? 2 : 1), 0);
+  t.size = Math.max(3, Math.min(28, w + 1));
 }
 
 async function newFolder() {
@@ -507,7 +546,7 @@ async function newFolder() {
     undo: async () => {
       if (notes.some((n) => folderOf(n) === name)) {
         flashNote('Folder is no longer empty — delete it from the menu if you still want it gone', true);
-        return;
+        return false;
       }
       const p = activeProject();
       if (p && Array.isArray(p.folders)) p.folders = p.folders.filter((f) => f !== name);
@@ -516,13 +555,14 @@ async function newFolder() {
       if (selection.kind === 'folders') clearSelection();
       await persist();
       renderTree();
+      return true;
     },
     redo: async () => {
       const taken = new Set([
         ...notes.map((n) => folderOf(n)).filter(Boolean),
         ...((activeProject() && activeProject().folders) || [])
       ]);
-      if (taken.has(name)) { flashNote('A folder with that name already exists', true); return; }
+      if (taken.has(name)) { flashNote('A folder with that name already exists', true); return false; }
       const p = activeProject();
       if (p) {
         if (!Array.isArray(p.folders)) p.folders = [];
@@ -534,6 +574,7 @@ async function newFolder() {
       anchor = { kind: 'folders', id: name };
       await persist();
       renderTree();
+      return true;
     }
   });
   flashNote(`Folder "${name}" created — right-click it to rename`, true);
@@ -574,8 +615,8 @@ async function renameFolder(oldName, newName) {
   if (!clean) return;
   pushHistory({
     label: `rename folder to "${clean}"`,
-    undo: async () => { await applyFolderRename(clean, oldName); },
-    redo: async () => { await applyFolderRename(oldName, clean); }
+    undo: async () => (await applyFolderRename(clean, oldName)) !== null,
+    redo: async () => (await applyFolderRename(oldName, clean)) !== null
   });
   if (!historySuspended) flashNote('Folder renamed — Ctrl+Z to undo', true);
 }
@@ -692,9 +733,33 @@ function renumberFolder(f) {
   const byIdMap = new Map(notes.map((n) => [n.id, n]));
   orderedIds(f).forEach((id, i) => { const nn = byIdMap.get(id); if (nn) nn.order = (i + 1) * 10; });
 }
+// Order/folder snapshot so drags are undoable (and any new action clears redo).
+function orderSnapshot() {
+  const cells = {};
+  for (const n of notes) cells[n.id] = { order: n.order, folder: n.folder };
+  return { cells, folderOrder: folderOrder.slice() };
+}
+function restoreOrderSnapshot(snap) {
+  if (!snap) return false;
+  const byIdMap = new Map(notes.map((n) => [n.id, n]));
+  for (const id of Object.keys(snap.cells || {})) {
+    const n = byIdMap.get(id);
+    if (n) { n.order = snap.cells[id].order; n.folder = snap.cells[id].folder; }
+  }
+  if (Array.isArray(snap.folderOrder)) folderOrder = snap.folderOrder.slice();
+  return true;
+}
+function pushMoveHistory(label, before, after) {
+  pushHistory({
+    label,
+    undo: async () => { const ok = restoreOrderSnapshot(before); await persist(); renderTree(); return ok; },
+    redo: async () => { const ok = restoreOrderSnapshot(after); await persist(); renderTree(); return ok; }
+  });
+}
 function moveNote(dragId, targetId, pos) {
   const drag = byId(dragId), target = byId(targetId);
   if (!drag || !target || dragId === targetId) return;
+  const before = orderSnapshot();
   const fromF = folderOf(drag);
   const toF = folderOf(target);
   const ids = orderedIds(toF).filter((x) => x !== dragId);
@@ -709,10 +774,12 @@ function moveNote(dragId, targetId, pos) {
   anchor = { kind: 'notes', id: dragId };
   persist();
   renderTree();
+  pushMoveHistory('move note', before, orderSnapshot());
 }
 function moveNoteInto(dragId, folder) {
   const drag = byId(dragId);
   if (!drag) return;
+  const before = orderSnapshot();
   const fromF = folderOf(drag);
   const ids = orderedIds(folder).filter((x) => x !== dragId);
   ids.push(dragId);
@@ -725,9 +792,11 @@ function moveNoteInto(dragId, folder) {
   anchor = { kind: 'notes', id: dragId };
   persist();
   renderTree();
+  pushMoveHistory('move note', before, orderSnapshot());
 }
 function moveFolder(dragF, targetF, pos) {
   if (dragF === targetF) return;
+  const before = orderSnapshot();
   const arr = viewFolders.filter((f) => f !== dragF);
   if (!arr.includes(targetF)) arr.push(targetF);
   const at = Math.max(0, arr.indexOf(targetF) + (pos === 'after' ? 1 : 0));
@@ -737,6 +806,7 @@ function moveFolder(dragF, targetF, pos) {
   anchor = { kind: 'folders', id: dragF };
   persist();
   renderTree();
+  pushMoveHistory('move folder', before, orderSnapshot());
 }
 function noteRowEl(n) {
   const b = document.createElement('div');
@@ -858,7 +928,16 @@ function folderHeadEl(f, total, isCollapsed) {
     dragPayload = null;
     if (!payload) return;
     if (payload.kind === 'note') moveNoteInto(payload.id, f);
-    else if (payload.kind === 'folder' && dd !== 'into') moveFolder(payload.id, f, dd);
+    else if (payload.kind === 'folder' && dd !== 'into') {
+      // Filtered heads hide folders, so before/after has no honest target:
+      // refuse rather than misplace. (Dropping a note uses the head itself
+      // and stays well-defined, so only folder-reorder is gated.)
+      if ((($('search').value || '').trim())) {
+        flashNote('Clear search to reorder folders', true);
+        return;
+      }
+      moveFolder(payload.id, f, dd);
+    }
   });
   return head;
 }
@@ -958,7 +1037,8 @@ function renderTree() {
       e.stopPropagation();
       clearDropMarks();
       dragPayload = null;
-      moveNote(payload.id, last.dataset.noteId, 'after');
+      if ((($('search').value || '').trim())) moveNoteInto(payload.id, f); // filtered: "after last visible" is the folder end
+      else moveNote(payload.id, last.dataset.noteId, 'after');
     });
   }
   updateCrumbs();
@@ -1734,9 +1814,9 @@ function toggleSymList(view, wrap, node, getPos) {
     });
     list.appendChild(b);
   }
-  const sr = symBtn.getBoundingClientRect();
-  list.style.top = Math.min(sr.bottom + 5, window.innerHeight - 60) + 'px';
-  list.style.left = Math.max(8, Math.min(sr.left, window.innerWidth - 220)) + 'px';
+  const r = wrap.getBoundingClientRect();
+  list.style.top = Math.min(r.bottom + 5, window.innerHeight - 60) + 'px';
+  list.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 220)) + 'px';
   wrap.appendChild(list);
 }
 
@@ -1964,8 +2044,12 @@ function codeUiPlugin() {
     props: {
       decorations(state) {
         const decos = [];
+        let blocks = 0;
         state.doc.descendants((node, pos) => {
           if (node.type.name !== 'codeBlock') return;
+          // Cap the per-keystroke scan: huge notes keep typing smooth while
+          // still diagnosing the first blocks on screen.
+          if (++blocks > 60) return false;
           const issues = !settings.code || settings.code.diagnostics === false
             ? []
             : diagnoseCode(node.textContent || '', node.attrs.language).concat(
@@ -1995,6 +2079,28 @@ const CodeUi = Extension.create({
   }
 });
 
+// Yjs-backed undo for the editor body (StarterKit history stays off under
+// Collaboration). Remote-applied transactions carry { isChangeOrigin: true }
+// in their ProseMirror meta — stats and undo treat those as peer edits.
+function isRemoteYjsTx(t) {
+  try {
+    const md = (t && t.meta) || {};
+    return Object.keys(md).some((k) => { const v = md[k]; return v && v.isChangeOrigin === true; });
+  } catch (e) {
+    return false;
+  }
+}
+const YjsUndo = Extension.create({
+  name: 'fernNoteYjsUndo',
+  addKeyboardShortcuts() {
+    return {
+      'Mod-z': () => { try { if (session) session.undoNote(); } catch (e) {} return true; },
+      'Mod-Shift-z': () => { try { if (session) session.redoNote(); } catch (e) {} return true; },
+      'Mod-y': () => { try { if (session) session.redoNote(); } catch (e) {} return true; }
+    };
+  }
+});
+
 // ---------- paste ask: only when it really looks like code ----------
 let pendingPaste = null;
 let pasteTimer = null;
@@ -2010,13 +2116,14 @@ function hidePasteBar() {
 function handlePasteCode(view, event) {
   const dt = event.clipboardData;
   const text = dt ? dt.getData('text/plain') : '';
-  if (text) pendingPastedWords += countWordsText(text);
   if (!text || !text.includes('\n')) return false;
   if (!event.target || !event.target.closest || !event.target.closest('#editor')) return false;
   try {
     if (view.state.selection.$from.parent.type.name === 'codeBlock') return false;
   } catch (e) { return false; }
   if (!looksLikeCode(text)) return false;
+  // Only pastes that reach the offer count as pasted (see onUpdate stats).
+  try { pendingPastedWords += countWordsText(text); } catch (e) { /* best-effort */ }
   // Let the normal paste happen; offer the conversion right after.
   const from = view.state.selection.from;
   setTimeout(() => {
@@ -2024,7 +2131,7 @@ function handlePasteCode(view, event) {
       const cursor = view.state.selection.$cursor;
       const end = cursor ? cursor.pos : from;
       if (end <= from) return;
-      pendingPaste = { from, end };
+      pendingPaste = { from, end, text };
       showPasteBar();
       if (pasteTimer) clearTimeout(pasteTimer);
       pasteTimer = setTimeout(hidePasteBar, 15000);
@@ -2039,6 +2146,16 @@ function insertPendingAsCode() {
     const size = editor.state.doc.content.size;
     const from = Math.max(0, Math.min(pendingPaste.from, size - 1));
     const end = Math.max(from + 1, Math.min(pendingPaste.end, size - 1));
+    // The doc moved under us (typing, remote edit, note switch): the stored
+    // range no longer holds the pasted text, so refuse rather than convert
+    // the wrong range.
+    let current = '';
+    try { current = editor.state.doc.textBetween(from, end); } catch (e) { current = ''; }
+    if (current !== pendingPaste.text) {
+      flashNote('That text moved — paste it again to convert it', true);
+      hidePasteBar();
+      return;
+    }
     editor.chain().focus().setTextSelection({ from, to: end }).toggleCodeBlock().run();
   } catch (e) { /* range went stale */ }
   finally { pasteCommitting = false; }
@@ -2888,6 +3005,10 @@ async function createProject() {
   const proj = { id: uid(), name, dir: projPath, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], room: genCode(), roomKey: genSecret(), hostId: settings.deviceId || null };
   projects.push(proj);
   await saveProjects(projects);
+  // A fresh project starts with a fresh history: Ctrl+Z here must never
+  // yank you back into the previous project to undo there.
+  undoStack = [];
+  redoStack = [];
   closeModals();
   await switchProject(proj.id);
 }
@@ -2904,6 +3025,7 @@ let lbLastSave = 0;
 let lastWords = 0;
 let pendingPastedWords = 0;
 let lastActivity = 0;
+let lastActivityNote = null; // which note the last edit belonged to (leaderboard time goes there, not wherever you idled to)
 let lbDirty = false;
 
 function lbSelfFor(noteId) {
@@ -3135,16 +3257,23 @@ function renderRoomModal() {
 
 // ---------- editor ----------
 function destroyLive() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (titleTreeTimer) { clearTimeout(titleTreeTimer); titleTreeTimer = null; }
+  try { hidePasteBar(); } catch (e) { /* bar lives with the editor */ }
   if (editor) { try { editor.destroy(); } catch (e) {} editor = null; }
 }
 
+function safePeerColor(c) {
+  return /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(String(c || '')) ? c : '#999';
+}
 function cursorRender(user) {
+  const color = safePeerColor(user && user.color);
   const cursor = document.createElement('span');
   cursor.classList.add('collaboration-cursor__caret');
-  cursor.setAttribute('style', `border-color: ${user.color}`);
+  cursor.setAttribute('style', `border-color: ${color}`);
   const label = document.createElement('div');
   label.classList.add('collaboration-cursor__label');
-  label.setAttribute('style', `background-color: ${user.color}`);
+  label.setAttribute('style', `background-color: ${color}`);
   label.textContent = user.name;
   cursor.appendChild(label);
   return cursor;
@@ -3153,6 +3282,7 @@ function cursorRender(user) {
 function makeEditor(frag, startHtml) {
   const extensions = [
     StarterKit.configure({ history: false, codeBlock: false }),
+    YjsUndo,
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: (settings.code && settings.code.defaultLang) || null }),
     CodeUi,
     Underline,
@@ -3164,7 +3294,7 @@ function makeEditor(frag, startHtml) {
     Collaboration.configure({ fragment: frag })
   ];
   // Live cursors only exist while attached to the room; offline is plain local editing.
-  if (session.provider) {
+  if (session && session.provider) {
     extensions.push(CollaborationCursor.configure({
       provider: session.provider,
       user: { name: settings.name, color: myColor() },
@@ -3176,15 +3306,16 @@ function makeEditor(frag, startHtml) {
     extensions,
     content: startHtml,
     editorProps: {
-      attributes: { spellcheck: settings.editor.spellcheck === false ? 'false' : 'true' },
+      attributes: { spellcheck: (settings.editor || {}).spellcheck === false ? 'false' : 'true' },
       handlePaste: (view, event) => handlePasteCode(view, event)
     },
-    onUpdate: () => {
+    onUpdate: ({ transaction } = {}) => {
       hideHover();
       if (pendingPaste && !pasteCommitting) hidePasteBar();
       if (compState && !compAccepting) refreshCompletion();
       const n = activeNote();
       if (!n || !editor) return;
+      if (isRemoteYjsTx(transaction)) { updateCounts(); renderToolbarState(); return; }
       n.html = editor.getHTML();
       n.updatedAt = Date.now();
       updateCounts();
@@ -3200,10 +3331,11 @@ function makeEditor(frag, startHtml) {
         s.p += pasted;
         s.e += 1;
         lastActivity = Date.now();
+        lastActivityNote = activeId;
         lbDirty = true;
       } catch (e) { /* stats are best-effort */ }
     },
-    onTransaction: () => renderToolbarState()
+    onTransaction: ({ transaction } = {}) => { if (!isRemoteYjsTx(transaction)) renderToolbarState(); }
   });
 }
 
@@ -3221,11 +3353,15 @@ async function openNote(id) {
   const note = byId(id);
   if (!note) return;
   if (id === activeId && editor) { $('docTitle').focus(); $('docTitle').select(); return; }
+  const mySeq = (openNoteSeq = (openNoteSeq + 1) >>> 0);
   flushCurrent();
   destroyLive();
+  try { hidePasteBar(); } catch (e) { /* no bar yet */ }
   activeId = id;
   if (session) session.setOpenNote(settings.presence && settings.presence.showNote === false ? null : id);
-  if (!openTabs.includes(id)) openTabs.push(id);
+  // Most-recent-last: closing the active tab returns to the tab used before it.
+  openTabs = openTabs.filter((x) => x !== id && byId(x));
+  openTabs.push(id);
   $('docTitle').value = note.title || 'Untitled';
   sizeDocTitle();
   const _jc = $('rbJoinCode');
@@ -3235,12 +3371,19 @@ async function openNote(id) {
   document.body.classList.remove('no-note');
 
   await session.whenSynced();
+  // IndexedDB is local only — give the WebRTC mesh a beat so a peer's
+  // content is in the fragment before we decide it is "empty".
+  try { await session.whenProviderSynced(600); } catch (e) { /* offline */ }
+  if (mySeq !== openNoteSeq || id !== activeId) return; // superseded: a newer open owns the editor now
   const frag = session.fragmentFor(id);
   const startHtml = (frag.length === 0 && note.html) ? note.html : undefined;
   editor = makeEditor(frag, startHtml);
+  try { if (session) session.attachUndo(frag); } catch (e) { /* undo is best-effort */ }
   try { lastWords = editor.storage.characterCount.words(); } catch (e) { lastWords = 0; }
   pendingPastedWords = 0;
-  lastActivity = Date.now();
+  // Opening is not editing: no clock starts until the first keystroke here.
+  lastActivity = 0;
+  lastActivityNote = id;
   broadcastLb();
   updateCounts();
   renderToolbarState();
@@ -3323,8 +3466,8 @@ function runCmd(cmd) {
       ch.clearNodes().unsetAllMarks().run();
       break;
     }
-    case 'undo': editor.commands.undo(); break;
-    case 'redo': editor.commands.redo(); break;
+    case 'undo': try { if (session) session.undoNote(); } catch (e) {} break;
+    case 'redo': try { if (session) session.redoNote(); } catch (e) {} break;
   }
   renderToolbarState();
 }
@@ -5184,7 +5327,9 @@ async function boot() {
   await attachSession();
   renderRoomSettings();
   setInterval(() => {
-    if (activeId && document.hasFocus() && Date.now() - lastActivity < 60000) {
+    // Time accrues to the note that was actually edited, not wherever the
+    // cursor idles: switching notes without typing starts no clock.
+    if (activeId && activeId === lastActivityNote && document.hasFocus() && Date.now() - lastActivity < 60000) {
       lbSelfFor(activeId).t += 5000;
       lbDirty = true;
     }
@@ -5211,7 +5356,10 @@ async function boot() {
     n.updatedAt = Date.now();
     sizeDocTitle();
     schedulePersist();
-    renderTree();
+    // The tree shows the live title, but rebuilding it per keystroke
+    // stutters typing and yanks scroll — debounce to a beat after typing.
+    if (titleTreeTimer) clearTimeout(titleTreeTimer);
+    titleTreeTimer = setTimeout(() => { titleTreeTimer = null; renderTree(); }, 250);
   });
 
   // Title rename gestures: double-click selects the whole name, a slow
@@ -5379,6 +5527,21 @@ async function boot() {
   $('settingsBtn').addEventListener('click', () => openSettings());
   $('customizeToolbar').addEventListener('click', () => openSettings('toolbar'));
   $('settingsSearch').addEventListener('input', () => renderSettingsContent());
+  // Static shell hardening in one loop (no markup churn): dialog semantics
+  // for screen readers, labels for placeholder-only inputs, and button
+  // types so a future <form> wrapper can never turn clicks into submits.
+  try {
+    document.querySelectorAll('#modalBack .modal').forEach((m) => {
+      if (!m.hasAttribute('role')) m.setAttribute('role', 'dialog');
+      if (!m.hasAttribute('aria-modal')) m.setAttribute('aria-modal', 'true');
+    });
+    const labelled = [['#search', 'Search notes'], ['#docTitle', 'Note title'], ['#rbJoinCode', "Friend's invite"], ['#settingsSearch', 'Search settings']];
+    for (const [sel, name] of labelled) {
+      const el = document.querySelector(sel);
+      if (el && !el.getAttribute('aria-label')) el.setAttribute('aria-label', name);
+    }
+    document.querySelectorAll('button:not([type])').forEach((b) => { b.type = 'button'; });
+  } catch (e) { /* cosmetic only, never blocks boot */ }
   $('projectBar').addEventListener('click', () => openModal('projects'));
   $('newProjectBtn').addEventListener('click', () => openNewProjectModal());
   $('projectCancel').addEventListener('click', () => openModal('projects'));

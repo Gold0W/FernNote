@@ -21,7 +21,7 @@ function lsGet(k) {
   try { return localStorage.getItem(k); } catch (e) { return null; }
 }
 function lsSet(k, v) {
-  try { localStorage.setItem(k, v); } catch (e) { /* full/blocked */ }
+  try { localStorage.setItem(k, v); return true; } catch (e) { return false; }
 }
 async function nlGet(key) {
   if (!hasNeutralino()) return null;
@@ -33,10 +33,30 @@ async function nlGet(key) {
   }
 }
 async function nlSet(key, data) {
-  if (!hasNeutralino()) return;
+  if (!hasNeutralino()) return true;
   try {
     await window.Neutralino.storage.setData(key, data);
-  } catch (e) { /* non-fatal */ }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+// Write-once timestamps so boot can tell which store is newer. Without
+// them, a close-window save that reached localStorage but not the native
+// store would be silently discarded on relaunch (native preferred blindly).
+const PROJECTS_TS_KEY = 'plainnotes-projects-ts-v1';
+const ACTIVE_TS_KEY = 'plainnotes-activeProject-ts-v1';
+const SETTINGS_TS_KEY = 'plainnotes-settings-ts-v1';
+function stampTs(key) {
+  const v = String(Date.now());
+  lsSet(key, v);
+  nlSet(key, v); // fire-and-forget: localStorage is the synchronous truth
+}
+function pickNewer(nlData, lsData, nlTs, lsTs) {
+  const a = parseInt(nlTs || '', 10), b = parseInt(lsTs || '', 10);
+  const aOk = Number.isFinite(a), bOk = Number.isFinite(b);
+  if (aOk && bOk) return a >= b ? (nlData || lsData) : (lsData || nlData);
+  return nlData || lsData; // pre-timestamp installs: legacy precedence
 }
 function parseJson(raw) {
   if (!raw) return null;
@@ -44,41 +64,56 @@ function parseJson(raw) {
 }
 
 export async function loadProjects() {
-  const p = parseJson((await nlGet(PROJECTS_KEY)) || lsGet(PROJECTS_KEY) || lsGet(LEGACY_PROJECTS_KEY));
+  const nl = await nlGet(PROJECTS_KEY), ls = lsGet(PROJECTS_KEY);
+  const raw = pickNewer(nl, ls, await nlGet(PROJECTS_TS_KEY), lsGet(PROJECTS_TS_KEY)) || lsGet(LEGACY_PROJECTS_KEY);
+  const p = parseJson(raw);
   return Array.isArray(p) ? p : null;
 }
 export async function saveProjects(projects) {
   const data = JSON.stringify(projects || []);
-  lsSet(PROJECTS_KEY, data);
-  await nlSet(PROJECTS_KEY, data);
+  const a = lsSet(PROJECTS_KEY, data);
+  const b = await nlSet(PROJECTS_KEY, data);
+  if (a) stampTs(PROJECTS_TS_KEY);
+  return a && b;
 }
 export function saveProjectsSync(projects) {
   const data = JSON.stringify(projects || []);
-  lsSet(PROJECTS_KEY, data);
+  const a = lsSet(PROJECTS_KEY, data);
   nlSet(PROJECTS_KEY, data);
+  if (a) stampTs(PROJECTS_TS_KEY);
+  return a;
 }
 export async function loadActiveProjectId() {
-  return (await nlGet(ACTIVE_KEY)) || lsGet(ACTIVE_KEY) || lsGet(LEGACY_ACTIVE_KEY) || null;
+  const nl = await nlGet(ACTIVE_KEY), ls = lsGet(ACTIVE_KEY);
+  return pickNewer(nl, ls, await nlGet(ACTIVE_TS_KEY), lsGet(ACTIVE_TS_KEY)) || lsGet(LEGACY_ACTIVE_KEY) || null;
 }
 export async function saveActiveProjectId(id) {
   const v = id || '';
-  lsSet(ACTIVE_KEY, v);
-  await nlSet(ACTIVE_KEY, v);
+  const a = lsSet(ACTIVE_KEY, v);
+  const b = await nlSet(ACTIVE_KEY, v);
+  if (a) stampTs(ACTIVE_TS_KEY);
+  return a && b;
 }
 export function saveActiveProjectIdSync(id) {
   const v = id || '';
-  lsSet(ACTIVE_KEY, v);
+  const a = lsSet(ACTIVE_KEY, v);
   nlSet(ACTIVE_KEY, v);
+  if (a) stampTs(ACTIVE_TS_KEY);
+  return a;
 }
 
 export async function loadSettings() {
-  const s = parseJson((await nlGet(SETTINGS_KEY)) || lsGet(SETTINGS_KEY) || lsGet(LEGACY_SETTINGS_KEY));
+  const nl = await nlGet(SETTINGS_KEY), ls = lsGet(SETTINGS_KEY);
+  const raw = pickNewer(nl, ls, await nlGet(SETTINGS_TS_KEY), lsGet(SETTINGS_TS_KEY)) || lsGet(LEGACY_SETTINGS_KEY);
+  const s = parseJson(raw);
   return s && typeof s === 'object' ? s : null;
 }
 export async function saveSettings(s) {
   const data = JSON.stringify(s || {});
-  lsSet(SETTINGS_KEY, data);
-  await nlSet(SETTINGS_KEY, data);
+  const a = lsSet(SETTINGS_KEY, data);
+  const b = await nlSet(SETTINGS_KEY, data);
+  if (a) stampTs(SETTINGS_TS_KEY);
+  return a && b;
 }
 
 // One-time import of the pre-project notes format (localStorage only).

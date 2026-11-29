@@ -31,9 +31,17 @@ export function normalizeRelayUrl(raw) {
   }
   const hadScheme = /^(wss?:\/\/)/i.test(s);
   if (!hadScheme) {
-    // Bare IPv6 ("::1", "::1:4444") needs brackets for URL parsing.
-    if (/^::/.test(s) || (/:/.test(s) && !/^\[/.test(s) && !/^[^:]*\.[^:]*:/.test(s) && !/:\d+$/.test(s))) s = '[' + s + ']';
-    else if (/^([0-9a-fA-F:]+):(\d+)$/.test(s) && !/\./.test(s)) s = '[' + s.replace(/:(\d+)$/, ']:$1');
+    // Bare IPv6 ("::1", "2001:db8::1") needs brackets for URL parsing.
+    // A trailing :digits is only a port when the part before it has NO
+    // other colon (hostname:port); inside an address with colons it is a
+    // hextet, so bracket the whole thing instead.
+    if (/:/.test(s) && !/^\[/.test(s)) {
+      const m = s.match(/^(.*):(\d+)$/);
+      // Single colon = hostname/IP plus port: leave it alone. Anything
+      // else with colons is a bare IPv6 address (a trailing :digits there
+      // is a hextet, not a port) and needs brackets.
+      if (!(m && !/:/.test(m[1]))) s = '[' + s + ']';
+    }
     s = 'ws://' + s;
   }
   try {
@@ -128,6 +136,65 @@ export class CollabSession {
     return this._synced || Promise.resolve();
   }
 
+  // Wait until the WebRTC mesh reports this room synced with all peers
+  // (or a short timeout). Resolves true fast when already synced; the
+  // timeout keeps note-opening snappy when alone or mid-handshake.
+  // NOTE: provider.room is singular (not .rooms) and starts unsynced, so
+  // there is no zero-wait path — just a short one.
+  whenProviderSynced(timeoutMs) {
+    if (!this.provider) return Promise.resolve(false);
+    const want = 'plainnotes-' + this.room;
+    const ready = () => {
+      try {
+        const r = this.provider.room;
+        return !!(r && r.name === want && r.synced);
+      } catch (e) {
+        return false;
+      }
+    };
+    if (ready()) return Promise.resolve(true);
+    const wait = Math.max(200, Math.min(900, timeoutMs || 600));
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        try { if (this.provider && this.provider.off) this.provider.off('synced', onSync); } catch (e) {}
+        resolve(v);
+      };
+      const onSync = (e) => { if ((e && e.synced) || ready()) finish(true); };
+      try {
+        this.provider.on('synced', onSync);
+      } catch (e) {
+        finish(false);
+        return;
+      }
+      if (ready()) { finish(true); return; }
+      setTimeout(() => finish(ready()), wait);
+    });
+  }
+
+  // Yjs-level undo for the open note's fragment (ProseMirror history is
+  // disabled under Collaboration, so without this Ctrl+Z does nothing).
+  attachUndo(frag) {
+    this.detachUndo();
+    try {
+      this.undoManager = new Y.UndoManager(frag, { captureTimeout: 500 });
+    } catch (e) {
+      this.undoManager = null;
+    }
+  }
+  detachUndo() {
+    try { if (this.undoManager) this.undoManager.destroy(); } catch (e) {}
+    this.undoManager = null;
+  }
+  undoNote() {
+    try { if (this.undoManager) this.undoManager.undo(); } catch (e) {}
+  }
+  redoNote() {
+    try { if (this.undoManager) this.undoManager.redo(); } catch (e) {}
+  }
+
   async ensureOnline(room, opts) {
     const maxConns = (opts && opts.maxConns) || 30;
     const password = (opts && opts.password) || null;
@@ -169,6 +236,7 @@ export class CollabSession {
   }
 
   _teardownNet() {
+    this.detachUndo();
     try { this.provider.awareness.off('change', this._awarenessHandler); } catch (e) {}
     try { if (this._statusHandler && this.provider.off) this.provider.off('status', this._statusHandler); } catch (e) {}
     this._statusHandler = null;
