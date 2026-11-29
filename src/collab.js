@@ -2,18 +2,71 @@ import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
 import { IndexeddbPersistence } from 'y-indexeddb';
 
-// F2F: our own relay first, public servers only as fallback so a dead or
-// distant public server can never block two friends from finding each other.
+// F2F: your own relay is the only introducer. Public community servers are
+// intentionally NOT listed: every one we shipped (signaling.yjs.dev, both
+// herokuapp servers) is dead, and a dead fallback only makes two friends
+// wait on a server that never answers. Remote sync needs ONE shared
+// reachable relay — see docs/f2f.md and Settings → Connection → Relay.
 export const F2F_RELAY_PORT = 4444;
 export const F2F_RELAY_URL = 'ws://127.0.0.1:' + F2F_RELAY_PORT;
 export const F2F_RELAY_HEALTH = 'http://127.0.0.1:' + F2F_RELAY_PORT + '/health';
-const SIGNALING = [
-  F2F_RELAY_URL,
-  'wss://signaling.yjs.dev',
-  'wss://signaling.yjs.dev',
-  'wss://y-webrtc-signaling-eu.herokuapp.com',
-  'wss://y-webrtc-signaling-us.herokuapp.com'
+// Back-compat: old imports expect an array. It now holds only the local relay;
+// use signalingFor(customUrl) for the live list.
+export const SIGNALING = [
+  F2F_RELAY_URL
 ];
+
+// Normalize a user-entered relay address into a ws(s):// URL, or null.
+// Accepts "192.168.1.5", "192.168.1.5:4444", "ws://host:4444",
+// "wss://relay.example.com", "[::1]:4444". Bare hosts (no scheme given)
+// default to port 4444; explicit ws(s):// URLs keep their own port
+// (so wss://relay.example.com stays on 443 behind Caddy/Nginx).
+export function normalizeRelayUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) {
+    s = s.replace(/^http/i, 'ws');
+  }
+  const hadScheme = /^(wss?:\/\/)/i.test(s);
+  if (!hadScheme) s = 'ws://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return null;
+    if (!u.hostname || u.hostname === '0.0.0.0') return null;
+    // Plain ws defaults to our relay port; secure wss defaults to 443
+    // (reverse proxy) unless the user gave an explicit port.
+    if (!u.port && (u.protocol === 'ws:' )) u.port = String(F2F_RELAY_PORT);
+    u.pathname = '/';
+    u.search = '';
+    u.hash = '';
+    return u.toString().replace(/\/$/, '');
+  } catch (e) {
+    return null;
+  }
+}
+
+// Live signaling list: shared relay first (if set and valid), local relay
+// always last so same-machine windows keep working with zero config.
+export function signalingFor(customUrl) {
+  const norm = normalizeRelayUrl(customUrl);
+  if (norm && norm !== F2F_RELAY_URL) return [norm, F2F_RELAY_URL];
+  return [F2F_RELAY_URL];
+}
+
+// Health-check URL for a given relay ws(s) URL (http counterpart of /health).
+export function healthFor(wsUrl) {
+  const norm = normalizeRelayUrl(wsUrl) || F2F_RELAY_URL;
+  try {
+    const u = new URL(norm);
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = '/health';
+    u.search = '';
+    u.hash = '';
+    return u.toString();
+  } catch (e) {
+    return F2F_RELAY_HEALTH;
+  }
+}
 
 export const MUTED_COLORS = [
   '#9a9a94', '#b39a63', '#6fae9f', '#b08396',
@@ -70,7 +123,10 @@ export class CollabSession {
     const maxConns = (opts && opts.maxConns) || 30;
     const password = (opts && opts.password) || null;
     const iceServers = (opts && opts.iceServers) || null;
-    const netKey = room + '|' + maxConns + '|' + (password || '');
+    const signaling = (opts && Array.isArray(opts.signaling) && opts.signaling.length > 0)
+      ? opts.signaling
+      : signalingFor(null);
+    const netKey = room + '|' + maxConns + '|' + (password || '') + '|' + signaling.join(',');
     if (this.provider && this.room === room && this._netKey === netKey) return;
     this._netKey = netKey;
     this._teardownNet();
@@ -82,7 +138,7 @@ export class CollabSession {
       this.persist.on('synced', () => { clearTimeout(t); resolve(); });
     });
     this.provider = new WebrtcProvider(roomKey, this.ydoc, {
-      signaling: SIGNALING,
+      signaling,
       password,
       maxConns,
       filterBcConns: false,

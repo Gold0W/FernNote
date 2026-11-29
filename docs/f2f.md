@@ -40,17 +40,27 @@ use, put it behind a reverse proxy (Caddy/Nginx) and give friends the
 is already encrypted. Either way the relay only ever sees handshake
 envelopes; note content stays peer-to-peer.
 
-## 2. The app prefers your relay automatically
+## 2. The app uses ONLY your relay (no public fallback)
 
-`src/collab.js` lists your relay **first**, public servers after. Nothing to
-configure for local use: with the relay running, two app windows find each
-other through it in milliseconds. If your relay is offline, the app quietly
-falls back to the public servers so sync keeps working.
+`src/collab.js` lists your relay and nothing else. The public community
+servers we used to fall back to are all dead (signaling.yjs.dev no longer
+resolves; both herokuapp servers answer 404), so they were removed rather
+than left to time out. That has one honest consequence:
 
-Room settings shows the live state: **own relay online** or
-**own relay offline — public fallback**.
+- **Same machine / same relay = sync works.** Two app windows on one PC
+  meet through `ws://127.0.0.1:4444` with zero config.
+- **Different machines = you must share ONE reachable relay.** Each PC's
+  own localhost relay cannot introduce the other side. Put one relay where
+  both friends can reach it, then paste the SAME address on both sides in
+  Settings → Connection → Relay address (e.g. `ws://192.168.1.5:4444` on a
+  LAN, `ws://100.x.y.z:4444` on Tailscale, `wss://relay.example.com` behind
+  Caddy/Nginx on a VPS), press Test, and reconnect. The room panel shows
+  `relay online (url)` or explains what is missing — never a silent fallback.
 
-## 3. Try it with two windows
+Room settings shows the live state: the relay URL plus online/offline,
+for example **relay offline — start it: node f2f/relay.cjs**.
+
+## 3. Try it with two windows (same machine)
 
 1. Start the relay: `node f2f/relay.cjs` (leave it running).
 2. Launch FernNote twice (run the exe two times).
@@ -60,6 +70,19 @@ Room settings shows the live state: **own relay online** or
 5. Type in either window — text, cursors and presence sync through your relay.
 6. Stop the relay mid-session: already-connected windows keep syncing;
    only new joins need it back.
+
+## 3b. Try it with a friend (different machines)
+
+1. Put ONE relay where you both can reach it. Easiest first: Tailscale
+   (both install it, then `node f2f/relay.cjs 4444 0.0.0.0` on one side and
+   share `ws://<that-Tailscale-IP>:4444`). Same-LAN works the same way with
+   the host's LAN IP. Internet without a VPN needs a VPS + Caddy/Nginx for
+   `wss://`.
+2. Both sides paste the SAME address in Settings → Connection → Relay
+   address, press Test (must say "relay online"), and reconnect.
+3. Copy invite → Join exactly like the two-window flow above.
+4. If either side shows "relay offline", sync cannot start — the relay is
+   the meeting point, there is no public fallback anymore.
 
 ## 4. Passwords
 

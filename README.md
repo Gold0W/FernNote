@@ -48,12 +48,14 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   Multiplayer button in the status bar: live status, room code with
   Copy / Copy invite / New / Join, everyone in the room by name with a HOST
   badge on the host, room password with Copy / New, and a relay line showing
-  whether you're on your own f2f relay or the public fallback. Live dots mark
+  whether you're on your relay (which address, online/offline). Live dots mark
   the exact notes and folders each person is editing
 - **f2f sync** — the app ships its own signaling relay (`f2f/relay.cjs`, one
   command to run). Sync traffic goes straight between friends, encrypted;
   every room carries its own password, baked into the invite
-  (`code.secret`). The relay only introduces peers, it never sees content
+  (`code.secret`). The relay only introduces peers, it never sees content.
+  There is no public fallback: remote sync needs one shared reachable relay
+  (Settings → Connection → Relay address) — see `docs/f2f.md`
 - **Realtime co-editing** — Yjs CRDT + WebRTC, muted live cursors with names
   and photos. "Show others' cursors" (on by default, in Settings → Editor)
   toggles remote carets and selections; the tree and rail always show who is
@@ -103,17 +105,22 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   Update & restart, Remind me next launch, or Skip this version (also
   check manually from Settings → Recommended → Updates)
 
-## Share with a friend
+## Share with a friend (different machines need one shared relay)
 
-1. Start the relay: `node f2f/relay.cjs` (leave it running).
-2. Open the **Multiplayer** panel (button, bottom-right) and press
+1. Put ONE relay where you both can reach it: on a LAN `node f2f/relay.cjs 4444 0.0.0.0`
+   and share `ws://<host-IP>:4444`; over the internet use Tailscale (same pattern
+   with the Tailscale IP) or a VPS + Caddy/Nginx for `wss://`.
+2. Both sides paste the SAME address in Settings → Connection → Relay address,
+   press Test (must say "relay online"), and reconnect.
+3. Open the **Multiplayer** panel (button, bottom-right) and press
    **Copy invite** — it carries the room code and password.
-3. Your friend pastes the invite → **Join**.
-4. You both see each other's cursors. **New** starts a fresh private room.
+4. Your friend pastes the invite → **Join**.
+5. You both see each other's cursors. **New** starts a fresh private room.
 
+Same machine needs no setup (both windows use `ws://127.0.0.1:4444`).
 Both people must be online. No accounts, no central server holding your
-notes. Without your own relay running, the app falls back to public
-signaling so sync keeps working.
+notes. There is no public fallback anymore — the old public signaling servers
+are dead, so without a shared relay two machines can never find each other.
 
 ## Keyboard shortcuts
 
@@ -156,7 +163,7 @@ The icon is hand-built: `scripts/make_icon.py` regenerates
 - `src/style.css` — the whole dark theme
 - `src/main.js` — notes, folders, tabs, selection, TipTap wiring, Lang Engine UI, settings registry, projects
 - `src/tutorial.js` — first-run interactive tour (spotlight + ghost cursor)
-- `src/collab.js` — one shared Y.Doc + IndexedDB + WebRTC session per project, own relay first
+- `src/collab.js` — one shared Y.Doc + IndexedDB + WebRTC session per project, your relay only (dead public servers removed)
 - `src/highlight.js` — slim highlighter (only the 20 offered languages)
 - `src/storage.js` — Neutralino storage with localStorage fallback
 - `f2f/relay.cjs` — the f2f signaling relay; `f2f/test-relay.cjs` proves it works

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.5 — update check + f2f honesty
+- Update check fixed: the releases feed URL was missing `/repos/` so every
+  check 404'd while claiming you were offline. Now it hits the right
+  endpoint, and failures say what actually happened (offline vs feed 404
+  vs GitHub rate-limit vs HTTP error) instead of always blaming the network.
+- f2f honesty pass: all three hard-coded public signaling servers are dead
+  (signaling.yjs.dev no longer resolves, both herokuapp servers 404), so
+  they were removed — the app no longer waits on servers that never answer.
+  Remote sync now needs ONE shared reachable relay: Settings → Connection →
+  Relay address (empty = this machine only). Same-machine windows keep
+  working with zero config; different machines paste the SAME ws:// or
+  wss:// address on both sides, press Test, and reconnect. Room panel shows
+  the relay URL + online/offline, docs and README say the same.
+  If H1 was the cause, this build's feed check goes green and a shared relay
+  bridges two machines; H4 (local-only relays can't meet) is closed by the
+  new setting.
+
 ## 1.2.4 — darker page lines
 - Ruled lines darkened so they read as lines, not texture
 

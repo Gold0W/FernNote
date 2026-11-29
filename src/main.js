@@ -12,7 +12,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
-import { CollabSession, colorFor, MUTED_COLORS, F2F_RELAY_HEALTH } from './collab.js';
+import { CollabSession, colorFor, MUTED_COLORS, F2F_RELAY_HEALTH, F2F_RELAY_URL, signalingFor, normalizeRelayUrl, healthFor } from './collab.js';
 import { startTutorial } from './tutorial.js';
 import { loadProjects, saveProjects, saveProjectsSync, loadActiveProjectId, saveActiveProjectId, saveActiveProjectIdSync, loadLegacy, loadSettings, saveSettings } from './storage.js';
 
@@ -37,13 +37,19 @@ function genSecret() {
   }
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-// Connection options for the current project: cap + room password.
+// Connection options for the current project: cap + room password + relay list.
+// Both friends must share ONE reachable relay: the shared address (if set)
+// comes first, the local relay last so same-machine windows keep working.
 function netOpts() {
   const p = activeProject();
   return {
     maxConns: settings.maxPeers,
-    password: (p && p.roomKey) || null
+    password: (p && p.roomKey) || null,
+    signaling: signalingFor(settings && settings.relayUrl)
   };
+}
+function activeRelayUrl() {
+  return normalizeRelayUrl(settings && settings.relayUrl) || F2F_RELAY_URL;
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3057,9 +3063,13 @@ function renderRoomModal() {
   // relay status (async probe, never blocks the panel)
   if ($('roomRelayState')) {
     $('roomRelayState').textContent = 'checking…';
-    checkRelay().then((ok) => {
+    const url = activeRelayUrl();
+    checkRelay(url).then((ok) => {
       const el = $('roomRelayState');
-      if (el) el.textContent = ok ? 'own relay online' : 'own relay offline — public fallback';
+      if (!el) return;
+      if (ok) el.textContent = 'relay online (' + url + ')';
+      else if (url === F2F_RELAY_URL) el.textContent = 'relay offline — start it: node f2f/relay.cjs (friends on other machines need a shared address in Settings → Connection)';
+      else el.textContent = 'relay offline (' + url + ') — both friends must use the same reachable address';
     });
   }
   // room password
@@ -3538,11 +3548,13 @@ async function resetMyStats() {
   await persist();
   flashNote('Your stats for this project start over', true);
 }
-async function checkRelay() {
+async function checkRelay(url) {
+  const target = url || activeRelayUrl();
+  const health = target === F2F_RELAY_URL ? F2F_RELAY_HEALTH : healthFor(target);
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 2500);
-    const r = await fetch(F2F_RELAY_HEALTH, { cache: 'no-store', signal: ctl.signal });
+    const r = await fetch(health, { cache: 'no-store', signal: ctl.signal });
     clearTimeout(t);
     if (!r.ok) return false;
     const j = await r.json();
@@ -3661,14 +3673,42 @@ function compareVersions(a, b) {
 const UPDATE_FEED_URL = '';
 
 // ---------- automatic updates (GitHub releases feed) ----------
-const UPDATE_FEED_DEFAULT = 'https://api.github.com/Gold0W/FernNote/releases/latest';
+const UPDATE_FEED_DEFAULT = 'https://api.github.com/repos/Gold0W/FernNote/releases/latest';
 function updateFeedUrl() {
   const custom = (UPDATE_FEED_URL || '').trim();
   return custom || UPDATE_FEED_DEFAULT;
 }
 function cleanTag(tag) { return String(tag || '').trim().replace(/^v/i, ''); }
+// Specific failure codes so the UI never blames the network for a feed bug.
+function classifyUpdateError(e) {
+  const msg = String((e && e.message) || e || '');
+  if (/OFFLINE|Failed to fetch|NetworkError|load failed|ENOTFOUND|EAI_AGAIN|abort/i.test(msg)) {
+    return { short: 'Offline — check connection', long: 'Update check failed — you look offline. Check your connection and try again.' };
+  }
+  if (/FEED404|HTTP 404|Not Found/i.test(msg)) {
+    return { short: 'Feed not found (404)', long: 'Update check failed (feed 404) — the releases URL is wrong or the repo moved. You are online; the app is not.' };
+  }
+  if (/RATELIMIT|rate limit|HTTP 403/i.test(msg)) {
+    return { short: 'Rate-limited — try later', long: 'GitHub is rate-limiting update checks right now (HTTP 403). Wait a few minutes and try again — you are online.' };
+  }
+  const hm = msg.match(/HTTP\s+(\d{3})/);
+  if (hm) return { short: 'Check failed (HTTP ' + hm[1] + ')', long: 'Update check failed (HTTP ' + hm[1] + ') — you are online, GitHub answered with an error. Try again in a bit.' };
+  return { short: 'Check failed', long: 'Update check failed — ' + msg.slice(0, 120) };
+}
 async function fetchLatestRelease() {
-  const r = await fetch(updateFeedUrl(), { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  let r;
+  try {
+    r = await fetch(updateFeedUrl(), { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  } catch (e) {
+    throw new Error('OFFLINE: ' + (e && e.message ? e.message : e));
+  }
+  if (r.status === 404) throw new Error('FEED404: releases endpoint not found');
+  if (r.status === 403) {
+    let body = '';
+    try { body = await r.text(); } catch (e) { /* ignore */ }
+    if (/rate limit/i.test(body)) throw new Error('RATELIMIT: GitHub API rate limit exceeded');
+    throw new Error('HTTP 403');
+  }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
   if (j && typeof j.tag_name === 'string') {
@@ -3706,7 +3746,11 @@ async function checkForUpdates(manual, statusEl) {
   try {
     info = await fetchLatestRelease();
   } catch (e) {
-    if (manual) { setStatus('Check failed'); flashNote('Update check failed — are you online?', true); }
+    if (manual) {
+      const c = classifyUpdateError(e);
+      setStatus(c.short);
+      flashNote(c.long, true);
+    }
     return null;
   }
   if (compareVersions(appVersion(), info.version) >= 0) {
@@ -4078,6 +4122,64 @@ const SETTING_DEFS = [
       wrap.appendChild(btn);
       host.appendChild(wrap);
       updateConnRow();
+    }
+  },
+  {
+    id: 'relay', section: 'connection', title: 'Relay address', icon: ICON_ACTIVITY,
+    desc: 'Shared introducer both friends must use. Empty = this machine only (ws://127.0.0.1:4444). For internet sync, put one relay on a VPS / Tailscale / LAN host (node f2f/relay.cjs 4444 0.0.0.0, or behind Caddy for wss://) and paste the SAME ws:// or wss:// address here on both sides, then reconnect.',
+    keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port',
+    control(host) {
+      const wrap = document.createElement('span');
+      wrap.style.display = 'flex';
+      wrap.style.alignItems = 'center';
+      wrap.style.gap = '7px';
+      wrap.style.flexWrap = 'wrap';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.style.width = '210px';
+      input.placeholder = 'empty = this machine only';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.value = (settings.relayUrl || '');
+      const st = document.createElement('span');
+      st.className = 'set-status';
+      const test = document.createElement('button');
+      test.type = 'button';
+      test.className = 'btn small';
+      test.textContent = 'Test';
+      const save = async () => {
+        const raw = input.value.trim();
+        if (!raw) {
+          settings.relayUrl = '';
+          await persistSettings();
+          st.textContent = 'using this machine only';
+          if (session && session.online) {
+            try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
+          }
+          renderRoomModal();
+          return;
+        }
+        const norm = normalizeRelayUrl(raw);
+        if (!norm) { st.textContent = 'not a relay address'; flashNote('That is not a relay address — try ws://host:4444', true); return; }
+        settings.relayUrl = norm === F2F_RELAY_URL ? '' : norm;
+        input.value = settings.relayUrl;
+        await persistSettings();
+        st.textContent = 'checking…';
+        const ok = await checkRelay(activeRelayUrl());
+        st.textContent = ok ? 'relay online' : 'relay offline';
+        if (!ok) flashNote('Relay offline — start it on that host, then both sides reconnect', true);
+        else if (session && session.online) {
+          try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
+        }
+        renderRoomModal();
+      };
+      test.addEventListener('click', save);
+      input.addEventListener('change', save);
+      wrap.appendChild(input);
+      wrap.appendChild(test);
+      wrap.appendChild(st);
+      host.appendChild(wrap);
+      checkRelay(activeRelayUrl()).then((ok) => { st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'using this machine only'; });
     }
   },
   {
@@ -4778,6 +4880,11 @@ async function boot() {
   settings.presence = Object.assign({ showNote: true, peerAlerts: true }, settings.presence);
   if (![10, 20, 30].includes(settings.maxPeers)) settings.maxPeers = 30;
   settings.mpDisabled = settings.mpDisabled === true;
+  if (typeof settings.relayUrl !== 'string') settings.relayUrl = '';
+  else {
+    const n = normalizeRelayUrl(settings.relayUrl);
+    settings.relayUrl = (n && n !== F2F_RELAY_URL) ? n : '';
+  }
   // Existing profiles predate the tour: never ambush them. Only a genuinely
   // fresh download (no stored settings at all) gets the first-run tour.
   if (settings.tutorialDone === undefined) {
