@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.7 — Auto message that says what to do
+- The Relay Auto "no relay found" status now carries the fix with it
+  (start command + "then Auto again") instead of leaving the start step in
+  a popup that fades. Also restored the save step so Auto actually switches
+  to the winning relay (it showed the best address without applying it).
+
 ## 1.2.6 — Auto relay finder
 - Relay address row gains an Auto button next to Test: it probes localhost
   + the saved address + this machine's LAN/Tailscale IPs in parallel and

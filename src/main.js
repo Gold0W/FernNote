@@ -4275,10 +4275,9 @@ const SETTING_DEFS = [
               : 'Auto: using ' + found.best.url + ' (' + found.best.ms + 'ms) — use the SAME address on both sides', true);
           } else {
             const tried = found.candidates.length;
-            st.textContent = tried > 1 ? 'no relay found (' + tried + ' tried)' : 'no relay found';
-            flashNote(tried > 1
-              ? 'Auto tried ' + tried + ' addresses, none answered — start one: node f2f/relay.cjs 4444 0.0.0.0'
-              : 'Auto found no relay — start one: node f2f/relay.cjs (leave it running)', true);
+            st.textContent = 'no relay found (' + tried + ' tried) — start: node f2f/relay.cjs 4444 0.0.0.0, then Auto again';
+            st.title = 'Auto probed ' + tried + ' addresses (localhost + this-machine IPs) and none answered. Start the relay and press Auto again.';
+            flashNote('Auto tried ' + tried + ' addresses, none answered — start one: node f2f/relay.cjs 4444 0.0.0.0 (leave it running), then press Auto again', true);
           }
         } catch (e) {
           st.textContent = prev || 'relay offline';
