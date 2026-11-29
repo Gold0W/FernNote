@@ -3563,6 +3563,73 @@ async function checkRelay(url) {
     return false;
   }
 }
+async function probeRelayTimed(url) {
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  const ok = await checkRelay(url);
+  const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  return { url, ok, ms: Math.max(0, Math.round(now - t0)) };
+}
+// Best-effort LAN/Tailscale addresses of THIS machine, so Auto can offer a
+// relay address friends can actually reach. Returns [] in browser dev or on
+// any failure — the caller always falls back to localhost.
+async function localIpCandidates() {
+  if (!hasNeutralino()) return [];
+  const run = async (cmd, timeoutMs) => {
+    try {
+      const NL = window.Neutralino;
+      const p = NL.os.execCommand(cmd);
+      const res = await Promise.race([
+        Promise.resolve(p).then((r) => r),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs || 3000))
+      ]);
+      const out = String((res && (res.stdout ?? res.output ?? res.stdOut ?? res.data)) || '');
+      return out;
+    } catch (e) {
+      return '';
+    }
+  };
+  const ips = [];
+  const plat = currentPlatform();
+  if (plat === 'Windows') {
+    const out = await run('ipconfig', 3000);
+    for (const m of out.matchAll(/IPv4 Address[^\d]*(\d+\.\d+\.\d+\.\d+)/gi)) {
+      const ip = m[1];
+      if (/^127\./.test(ip) || /^169\.254\./.test(ip)) continue;
+      if (!ips.includes(ip)) ips.push(ip);
+    }
+  } else {
+    let out = await run('hostname -I', 3000);
+    if (!out.trim()) out = await run('ip -4 -o addr show scope global', 4000);
+    const found = out.match(/\d+\.\d+\.\d+\.\d+/g) || [];
+    // 'ip addr' output also contains /24 suffixes and broadcast addrs — keep
+    // only the interface addresses, skip loopback/link-local.
+    for (const ip of found) {
+      if (/^127\./.test(ip) || /^169\.254\./.test(ip)) continue;
+      if (!ips.includes(ip)) ips.push(ip);
+    }
+  }
+  return ips.slice(0, 8);
+}
+// Probe localhost + the saved address + this machine's LAN/Tailscale IPs in
+// parallel; fastest online relay wins. Never throws — returns best: null
+// when nothing answers.
+async function findBestRelay() {
+  const seen = new Set();
+  const cands = [];
+  const push = (u) => {
+    const n = normalizeRelayUrl(u);
+    if (n && !seen.has(n)) { seen.add(n); cands.push(n); }
+  };
+  push(F2F_RELAY_URL);
+  try { if (settings && settings.relayUrl) push(settings.relayUrl); } catch (e) { /* ignore */ }
+  try {
+    const ips = await localIpCandidates();
+    for (const ip of ips) push('ws://' + ip + ':4444');
+  } catch (e) { /* discovery is best-effort */ }
+  const results = await Promise.all(cands.map((u) => probeRelayTimed(u)));
+  const online = results.filter((r) => r.ok).sort((a, b) => a.ms - b.ms);
+  return { candidates: cands, results, best: online[0] || null };
+}
 async function leaveRoom() {
   if (!session) return;
   if (session.online) session.goOffline();
@@ -4126,8 +4193,8 @@ const SETTING_DEFS = [
   },
   {
     id: 'relay', section: 'connection', title: 'Relay address', icon: ICON_ACTIVITY,
-    desc: 'Shared introducer both friends must use. Empty = this machine only (ws://127.0.0.1:4444). For internet sync, put one relay on a VPS / Tailscale / LAN host (node f2f/relay.cjs 4444 0.0.0.0, or behind Caddy for wss://) and paste the SAME ws:// or wss:// address here on both sides, then reconnect.',
-    keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port',
+    desc: 'Shared introducer both friends must use. Empty = this machine only (ws://127.0.0.1:4444). For internet sync, put one relay on a VPS / Tailscale / LAN host (node f2f/relay.cjs 4444 0.0.0.0, or behind Caddy for wss://) and paste the SAME ws:// or wss:// address here on both sides, then reconnect. Auto probes this machine for a reachable relay and picks the fastest one.',
+    keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port auto find best',
     control(host) {
       const wrap = document.createElement('span');
       wrap.style.display = 'flex';
@@ -4147,6 +4214,22 @@ const SETTING_DEFS = [
       test.type = 'button';
       test.className = 'btn small';
       test.textContent = 'Test';
+      test.title = 'Check whether the address in the box answers';
+      const auto = document.createElement('button');
+      auto.type = 'button';
+      auto.className = 'btn small';
+      auto.textContent = 'Auto';
+      auto.title = 'Probe this machine for a reachable relay and use the fastest one';
+      const applyRelay = async (normOrEmpty, label) => {
+        settings.relayUrl = (normOrEmpty && normOrEmpty !== F2F_RELAY_URL) ? normOrEmpty : '';
+        input.value = settings.relayUrl;
+        await persistSettings();
+        if (session && session.online) {
+          try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
+        }
+        renderRoomModal();
+        return settings.relayUrl;
+      };
       const save = async () => {
         const raw = input.value.trim();
         if (!raw) {
@@ -4175,8 +4258,39 @@ const SETTING_DEFS = [
       };
       test.addEventListener('click', save);
       input.addEventListener('change', save);
+      auto.addEventListener('click', async () => {
+        test.disabled = true;
+        auto.disabled = true;
+        const prev = st.textContent;
+        st.textContent = 'searching…';
+        try {
+          const found = await findBestRelay();
+          if (found.best) {
+            await applyRelay(found.best.url);
+            st.textContent = found.best.url === F2F_RELAY_URL
+              ? 'best: this machine (' + found.best.ms + 'ms)'
+              : 'best: ' + found.best.url + ' (' + found.best.ms + 'ms)';
+            flashNote(found.best.url === F2F_RELAY_URL
+              ? 'Auto: this-machine relay is fastest (' + found.best.ms + 'ms) — friends need the same shared address to join you'
+              : 'Auto: using ' + found.best.url + ' (' + found.best.ms + 'ms) — use the SAME address on both sides', true);
+          } else {
+            const tried = found.candidates.length;
+            st.textContent = tried > 1 ? 'no relay found (' + tried + ' tried)' : 'no relay found';
+            flashNote(tried > 1
+              ? 'Auto tried ' + tried + ' addresses, none answered — start one: node f2f/relay.cjs 4444 0.0.0.0'
+              : 'Auto found no relay — start one: node f2f/relay.cjs (leave it running)', true);
+          }
+        } catch (e) {
+          st.textContent = prev || 'relay offline';
+          flashNote('Auto search failed — try Test instead', true);
+        } finally {
+          test.disabled = false;
+          auto.disabled = false;
+        }
+      });
       wrap.appendChild(input);
       wrap.appendChild(test);
+      wrap.appendChild(auto);
       wrap.appendChild(st);
       host.appendChild(wrap);
       checkRelay(activeRelayUrl()).then((ok) => { st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'using this machine only'; });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.6 — Auto relay finder
+- Relay address row gains an Auto button next to Test: it probes localhost
+  + the saved address + this machine's LAN/Tailscale IPs in parallel and
+  switches to the fastest online relay (or tells you how to start one).
+  Friends still paste the SAME winning address on both sides.
+
 ## 1.2.5 — update check + f2f honesty
 - Update check fixed: the releases feed URL was missing `/repos/` so every
   check 404'd while claiming you were offline. Now it hits the right
