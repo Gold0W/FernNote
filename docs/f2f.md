@@ -19,7 +19,7 @@ node f2f/test-relay.cjs
 ```
 
 That script starts its own relay on a test port, connects two fake peers,
-and prints the peer-discovery round-trip (about 175 ms on localhost,
+and prints the peer-discovery round-trip (about 150 ms on localhost,
 including a built-in 100 ms announce delay — the wire time itself is
 single-digit milliseconds). `PASS` means the relay is healthy.
 
@@ -38,7 +38,10 @@ topics per connection, 64 KB max frame), but it has no TLS: for internet
 use, put it behind a reverse proxy (Caddy/Nginx) and give friends the
 `wss://` address — or keep it on a Tailscale/VPN network where transport
 is already encrypted. Either way the relay only ever sees handshake
-envelopes; note content stays peer-to-peer.
+envelopes; note content stays peer-to-peer. Serve it at the domain root:
+subpath proxies (`wss://host/relay`) are not supported — the app always
+uses `/` and `/health`, and Test/Auto will honestly report those as
+offline.
 
 ## 2. The app uses ONLY your relay (no public fallback)
 

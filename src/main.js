@@ -1076,6 +1076,7 @@ function renderConn() {
 // ---------- host & room settings (host-only controls) ----------
 let prevHost = null;
 let prevPeerIds = null; // deviceIds seen at the last renderPeers, for join/leave toasts
+let roomModalSeq = 0; // generation guard: stale relay probes never overwrite fresh state
 
 function resolveHost() {
   const p = activeProject();
@@ -1224,10 +1225,25 @@ async function joinRoom(raw) {
     code = text.toLowerCase().replace(/\s+/g, '-');
   }
   if (!code) { flashNote('Paste a room invite first'); return false; }
+  if (!secret && p.roomKey && code === p.room) {
+    // Same code, dropping the password: you'd land alone in an empty room
+    // while passworded friends keep syncing without you.
+    const go = await confirmDialog({
+      title: 'Join without the password?',
+      body: 'This invite has no password, but the room is locked. You will end up alone in an empty copy — ask your friend for the full invite instead.',
+      ok: 'Join anyway'
+    });
+    if (!go) return false;
+  }
   p.room = code;
   p.roomKey = secret; // null = unprotected room
   p.hostId = null; // unknown host until someone in-room claims it
-  await persist();
+  try {
+    await persist();
+  } catch (e) {
+    flashNote('Could not join — saving failed', true);
+    return false;
+  }
   renderRoom();
   updateConnRow();
   if (session) session.setHostClaim(null);
@@ -2741,7 +2757,7 @@ async function switchProject(id) {
 }
 
 function defaultProject(name) {
-  return { id: uid(), name: name || 'My Notes', dir: null, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], folderOrder: [], room: genCode(), roomKey: genSecret() };
+  return { id: uid(), name: name || 'My Notes', dir: null, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], folderOrder: [], room: genCode(), roomKey: genSecret(), hostId: (typeof settings !== 'undefined' && settings.deviceId) || null };
 }
 
 async function deleteProject(id) {
@@ -2869,7 +2885,7 @@ async function createProject() {
       return;
     }
   }
-  const proj = { id: uid(), name, dir: projPath, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], room: genCode(), roomKey: genSecret() };
+  const proj = { id: uid(), name, dir: projPath, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], room: genCode(), roomKey: genSecret(), hostId: settings.deviceId || null };
   projects.push(proj);
   await saveProjects(projects);
   closeModals();
@@ -3064,16 +3080,18 @@ function renderRoomModal() {
   if ($('roomRelayState')) {
     $('roomRelayState').textContent = 'checking…';
     const url = activeRelayUrl();
+    const seq = (roomModalSeq = (roomModalSeq + 1) >>> 0);
     checkRelay(url).then((ok) => {
+      if (seq !== roomModalSeq) return; // a newer open superseded this probe
       const el = $('roomRelayState');
-      if (!el) return;
+      if (!el || !el.isConnected) return;
       if (ok) el.textContent = 'relay online (' + url + ')';
       else if (url === F2F_RELAY_URL) el.textContent = 'relay offline — start it: node f2f/relay.cjs (friends on other machines need a shared address in Settings → Connection)';
       else el.textContent = 'relay offline (' + url + ') — both friends must use the same reachable address';
     });
   }
-  // room password
-  if ($('roomPwEl')) $('roomPwEl').textContent = (p && p.roomKey) || '—';
+  // room password: explicit lock state so a missing password never reads as a bug
+  if ($('roomPwEl')) $('roomPwEl').textContent = (p && p.roomKey) ? (p.roomKey) : 'none (unprotected)';
   // host
   const mine = canConfigureRoom();
   if ($('roomHostLine')) {
@@ -3548,26 +3566,48 @@ async function resetMyStats() {
   await persist();
   flashNote('Your stats for this project start over', true);
 }
-async function checkRelay(url) {
+async function checkRelayDetailed(url) {
   const target = url || activeRelayUrl();
   const health = target === F2F_RELAY_URL ? F2F_RELAY_HEALTH : healthFor(target);
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  const done = (ok, reason) => {
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    return { url: target, ok, reason, ms: Math.max(0, Math.round(now - t0)) };
+  };
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 2500);
-    const r = await fetch(health, { cache: 'no-store', signal: ctl.signal });
+    let r;
+    try {
+      r = await fetch(health, { cache: 'no-store', signal: ctl.signal });
+    } catch (e) {
+      clearTimeout(t);
+      const m = String((e && e.name) || '') + ' ' + String((e && e.message) || '');
+      if (/abort/i.test(m)) return done(false, 'timeout');
+      return done(false, 'unreachable');
+    }
     clearTimeout(t);
-    if (!r.ok) return false;
-    const j = await r.json();
-    return !!(j && j.ok);
+    if (!r.ok) return done(false, 'http ' + r.status);
+    let j = null;
+    try { j = await r.json(); } catch (e) { return done(false, 'bad reply'); }
+    return done(!!(j && j.ok), (j && j.ok) ? 'online' : 'bad reply');
+  } catch (e) {
+    return done(false, 'error');
+  }
+}
+async function checkRelay(url) {
+  try {
+    return (await checkRelayDetailed(url)).ok;
   } catch (e) {
     return false;
   }
 }
 async function probeRelayTimed(url) {
-  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  const ok = await checkRelay(url);
-  const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  return { url, ok, ms: Math.max(0, Math.round(now - t0)) };
+  try {
+    return await checkRelayDetailed(url);
+  } catch (e) {
+    return { url, ok: false, reason: 'error', ms: 0 };
+  }
 }
 // Best-effort LAN/Tailscale addresses of THIS machine, so Auto can offer a
 // relay address friends can actually reach. Returns [] in browser dev or on
@@ -3589,13 +3629,29 @@ async function localIpCandidates() {
     }
   };
   const ips = [];
+  const pushIp = (ip) => {
+    if (!ip || ips.includes(ip)) return;
+    // Skip loopback, link-local, and common virtual-adapter ranges
+    // (VirtualBox host-only, Docker/Hyper-V NAT) — a relay bound to
+    // 0.0.0.0 would answer there, but no friend can be reached on them.
+    if (/^127\./.test(ip) || /^169\.254\./.test(ip)) return;
+    if (/^192\.168\.56\./.test(ip)) return; // VirtualBox host-only
+    ips.push(ip);
+  };
   const plat = currentPlatform();
   if (plat === 'Windows') {
     const out = await run('ipconfig', 3000);
-    for (const m of out.matchAll(/IPv4 Address[^\d]*(\d+\.\d+\.\d+\.\d+)/gi)) {
-      const ip = m[1];
-      if (/^127\./.test(ip) || /^169\.254\./.test(ip)) continue;
-      if (!ips.includes(ip)) ips.push(ip);
+    // Section-aware: drop virtual-adapter blocks (any language — match the
+    // 'IPv4' token, not the English word 'Address').
+    const blocks = String(out).split(/\r?\n(?=\S)/);
+    const badBlock = /virtual|vmware|virtualbox|hyper-v|hyperv|docker|wsl|vethernet|tap-|tun-/i;
+    for (const b of blocks) {
+      if (badBlock.test(b.split('\n')[0] || '')) continue;
+      for (const m of b.matchAll(/IPv4[^\d]*(\d+\.\d+\.\d+\.\d+)/gi)) pushIp(m[1]);
+    }
+    if (ips.length === 0) {
+      // Fallback for non-English output where section split failed.
+      for (const m of String(out).matchAll(/(\d+\.\d+\.\d+\.\d+)/g)) pushIp(m[1]);
     }
   } else {
     let out = await run('hostname -I', 3000);
@@ -3603,16 +3659,13 @@ async function localIpCandidates() {
     const found = out.match(/\d+\.\d+\.\d+\.\d+/g) || [];
     // 'ip addr' output also contains /24 suffixes and broadcast addrs — keep
     // only the interface addresses, skip loopback/link-local.
-    for (const ip of found) {
-      if (/^127\./.test(ip) || /^169\.254\./.test(ip)) continue;
-      if (!ips.includes(ip)) ips.push(ip);
-    }
+    for (const ip of found) pushIp(ip);
   }
   return ips.slice(0, 8);
 }
-// Probe localhost + the saved address + this machine's LAN/Tailscale IPs in
-// parallel; fastest online relay wins. Never throws — returns best: null
-// when nothing answers.
+// Probe last-good + localhost + the saved address + this machine's
+// LAN/Tailscale IPs (on the saved port when custom) in parallel; fastest
+// online relay wins. Never throws — returns best: null when nothing answers.
 async function findBestRelay() {
   const seen = new Set();
   const cands = [];
@@ -3620,11 +3673,20 @@ async function findBestRelay() {
     const n = normalizeRelayUrl(u);
     if (n && !seen.has(n)) { seen.add(n); cands.push(n); }
   };
+  try { if (settings && settings.lastRelayOk) push(settings.lastRelayOk); } catch (e) { /* ignore */ }
   push(F2F_RELAY_URL);
   try { if (settings && settings.relayUrl) push(settings.relayUrl); } catch (e) { /* ignore */ }
+  let lanPort = F2F_RELAY_URL.split(':').pop();
+  try {
+    const cur = normalizeRelayUrl(settings && settings.relayUrl);
+    if (cur) {
+      const m = cur.match(/:(\d+)$/);
+      if (m) lanPort = m[1];
+    }
+  } catch (e) { /* default port */ }
   try {
     const ips = await localIpCandidates();
-    for (const ip of ips) push('ws://' + ip + ':4444');
+    for (const ip of ips) push('ws://' + (/:/.test(ip) && !/^\[/.test(ip) ? '[' + ip + ']' : ip) + ':' + lanPort);
   } catch (e) { /* discovery is best-effort */ }
   const results = await Promise.all(cands.map((u) => probeRelayTimed(u)));
   const online = results.filter((r) => r.ok).sort((a, b) => a.ms - b.ms);
@@ -3745,7 +3807,13 @@ function updateFeedUrl() {
   const custom = (UPDATE_FEED_URL || '').trim();
   return custom || UPDATE_FEED_DEFAULT;
 }
-function cleanTag(tag) { return String(tag || '').trim().replace(/^v/i, ''); }
+function cleanTag(tag) {
+  const s = String(tag || '').trim();
+  // Accept "v1.2.3", "fernnote-v1.2.3", "release-1.2" — compare the trailing
+  // numeric version so odd tags can never read as newer than the app.
+  const m = s.match(/(\d+(?:\.\d+){0,3})(?:[-+].*)?$/);
+  return (m ? m[1] : s).replace(/^v/i, '');
+}
 // Specific failure codes so the UI never blames the network for a feed bug.
 function classifyUpdateError(e) {
   const msg = String((e && e.message) || e || '');
@@ -3777,7 +3845,12 @@ async function fetchLatestRelease() {
     throw new Error('HTTP 403');
   }
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
+  let j = null;
+  try {
+    j = await r.json();
+  } catch (e) {
+    throw new Error('bad feed: not JSON');
+  }
   if (j && typeof j.tag_name === 'string') {
     const assets = Array.isArray(j.assets) ? j.assets : [];
     const pick = (re) => {
@@ -3798,6 +3871,7 @@ async function fetchLatestRelease() {
 }
 
 let updateInfoCache = null;
+let updateCheckBusy = false; // manual Check never runs twice at once
 // One short line for the popup: first real line, boilerplate stripped,
 // capped so the modal never turns into a wall of text.
 function shortUpdateLine(notes) {
@@ -3811,25 +3885,34 @@ function shortUpdateLine(notes) {
 }
 function showUpdatePopup(info) {
   updateInfoCache = info;
-  $('updateTitle').textContent = 'FernNote ' + info.tag + ' is available';
-  $('updateBody').textContent = 'v' + appVersion() + ' → ' + info.tag + ': ' + shortUpdateLine(info.notes);
-  openModal('update');
+  const t = $('updateTitle'), b = $('updateBody');
+  if (!t || !b) { flashNote('Update available: ' + info.tag + ' — reopen Settings to see it', true); return; }
+  t.textContent = 'FernNote ' + info.tag + ' is available';
+  b.textContent = 'v' + appVersion() + ' → ' + info.tag + ': ' + shortUpdateLine(info.notes);
+  try {
+    openModal('update');
+  } catch (e) {
+    flashNote('Update available: ' + info.tag, true);
+  }
 }
 
 async function checkForUpdates(manual, statusEl) {
-  const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+  const setStatus = (t) => { if (statusEl && statusEl.isConnected !== false) statusEl.textContent = t; };
+  if (updateCheckBusy) return null;
+  updateCheckBusy = true;
   if (manual) setStatus('Checking…');
-  let info;
   try {
-    info = await fetchLatestRelease();
-  } catch (e) {
-    if (manual) {
-      const c = classifyUpdateError(e);
-      setStatus(c.short);
-      flashNote(c.long, true);
+    let info;
+    try {
+      info = await fetchLatestRelease();
+    } catch (e) {
+      if (manual) {
+        const c = classifyUpdateError(e);
+        setStatus(c.short);
+        flashNote(c.long, true);
+      }
+      return null;
     }
-    return null;
-  }
   if (compareVersions(appVersion(), info.version) >= 0) {
     if (manual) setStatus('Up to date (v' + appVersion() + ')');
     return info;
@@ -3839,6 +3922,9 @@ async function checkForUpdates(manual, statusEl) {
     showUpdatePopup(info);
   }
   return info;
+  } finally {
+    updateCheckBusy = false;
+  }
 }
 async function autoUpdateCheck(attempt) {
   if (!hasNeutralino()) return; // browser dev: skip
@@ -3846,7 +3932,7 @@ async function autoUpdateCheck(attempt) {
     if (document.querySelector('#tutOverlay')) throw new Error('tour running');
     if (!$('modalBack').classList.contains('hidden')) throw new Error('modal open');
   } catch (e) {
-    if (attempt === 0) setTimeout(() => autoUpdateCheck(1), 60000);
+    if (attempt < 5) setTimeout(() => autoUpdateCheck(attempt + 1), 60000);
     return;
   }
   try { await checkForUpdates(false, null); } catch (e) { /* silent on boot */ }
@@ -3866,6 +3952,7 @@ function currentPlatform() {
 
 async function runUpdate(info) {
   const openPage = () => {
+    if (!info || !info.pageUrl) { flashNote('No download page for this build', true); return; }
     flashNote('Opening the download page — grab the build for your system', true);
     try {
       if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(info.pageUrl);
@@ -4016,7 +4103,17 @@ const SETTING_DEFS = [
       btn.textContent = 'Check';
       const st = document.createElement('span');
       st.className = 'set-status';
-      btn.addEventListener('click', async () => { await checkForUpdates(true, st); });
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try {
+          await checkForUpdates(true, st);
+        } catch (e) {
+          try { st.textContent = 'Check failed'; } catch (err) {}
+        } finally {
+          btn.disabled = false;
+        }
+      });
       wrap.appendChild(ver);
       wrap.appendChild(btn);
       wrap.appendChild(st);
@@ -4174,7 +4271,7 @@ const SETTING_DEFS = [
     keywords: 'join paste friend code invite sync password',
     control(host) {
       host.appendChild(textButtonRow('170px', "friend's invite", 'Join', (input) => {
-        joinRoom(input.value).then((ok) => { if (ok) input.value = ''; });
+        joinRoom(input.value).then((ok) => { if (ok) input.value = ''; }).catch(() => { flashNote('Could not join — try again', true); });
       }));
     }
   },
@@ -4204,8 +4301,9 @@ const SETTING_DEFS = [
   {
     id: 'relay', section: 'connection', title: 'Relay address', icon: ICON_ACTIVITY,
     desc: 'Both friends use the same address. Empty = this PC only. Auto finds it.',
-    keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port auto find best',
+    keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port auto find best lan tailscale wifi relays',
     control(host) {
+      let busy = false;
       const wrap = document.createElement('span');
       wrap.className = 'relay-wrap';
       const input = document.createElement('input');
@@ -4229,10 +4327,15 @@ const SETTING_DEFS = [
       auto.className = 'btn small';
       auto.textContent = 'Auto';
       auto.title = 'Probe this machine for a reachable relay and use the fastest one';
+      const safeStatus = (t, title) => {
+        if (!st.isConnected) return;
+        st.textContent = t;
+        if (title !== undefined) st.title = title;
+      };
       const applyRelay = async (normOrEmpty, label) => {
         settings.relayUrl = (normOrEmpty && normOrEmpty !== F2F_RELAY_URL) ? normOrEmpty : '';
         input.value = settings.relayUrl;
-        await persistSettings();
+        try { await persistSettings(); } catch (e) { safeStatus('save failed'); flashNote('Could not save the relay address — storage failed', true); return settings.relayUrl; }
         if (session && session.online) {
           try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
         }
@@ -4240,58 +4343,75 @@ const SETTING_DEFS = [
         return settings.relayUrl;
       };
       const save = async () => {
-        const raw = input.value.trim();
-        if (!raw) {
-          settings.relayUrl = '';
-          await persistSettings();
-          st.textContent = 'this PC only';
-          if (session && session.online) {
+        if (busy) return;
+        busy = true;
+        test.disabled = true;
+        auto.disabled = true;
+        try {
+          const raw = input.value.trim();
+          if (!raw) {
+            settings.relayUrl = '';
+            try { await persistSettings(); } catch (e) { safeStatus('save failed'); flashNote('Could not save — storage failed', true); return; }
+            safeStatus('this PC only');
+            if (session && session.online) {
+              try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
+            }
+            renderRoomModal();
+            return;
+          }
+          const norm = normalizeRelayUrl(raw);
+          if (!norm) { safeStatus('bad address'); flashNote('Not an address — try ws://host:4444', true); return; }
+          settings.relayUrl = norm === F2F_RELAY_URL ? '' : norm;
+          input.value = settings.relayUrl;
+          try { await persistSettings(); } catch (e) { safeStatus('save failed'); flashNote('Could not save — storage failed', true); return; }
+          safeStatus('checking…');
+          const d = await checkRelayDetailed(activeRelayUrl());
+          if (d.ok) {
+            settings.lastRelayOk = activeRelayUrl();
+            try { await persistSettings(); } catch (e) { /* last-good is best-effort */ }
+          }
+          safeStatus(d.ok ? 'relay online' : 'relay offline (' + d.reason + ')');
+          if (!d.ok) flashNote('Relay offline (' + d.reason + ') — start it, then reconnect', true);
+          else if (session && session.online) {
             try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
           }
           renderRoomModal();
-          return;
+        } finally {
+          busy = false;
+          test.disabled = false;
+          auto.disabled = false;
         }
-        const norm = normalizeRelayUrl(raw);
-        if (!norm) { st.textContent = 'bad address'; flashNote('Not an address — try ws://host:4444', true); return; }
-        settings.relayUrl = norm === F2F_RELAY_URL ? '' : norm;
-        input.value = settings.relayUrl;
-        await persistSettings();
-        st.textContent = 'checking…';
-        const ok = await checkRelay(activeRelayUrl());
-        st.textContent = ok ? 'relay online' : 'relay offline';
-        if (!ok) flashNote('Relay offline — start it, then reconnect', true);
-        else if (session && session.online) {
-          try { const p = activeProject(); if (p && p.room) { session.goOffline(); await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } } catch (e) { /* offline */ }
-        }
-        renderRoomModal();
       };
-      test.addEventListener('click', save);
-      input.addEventListener('change', save);
+      test.addEventListener('click', () => { save().catch(() => { safeStatus('relay offline'); }); });
+      input.addEventListener('change', () => { save().catch(() => { safeStatus('relay offline'); }); });
       auto.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
         test.disabled = true;
         auto.disabled = true;
         const prev = st.textContent;
-        st.textContent = 'searching…';
+        safeStatus('searching…');
         try {
           const found = await findBestRelay();
+          const detail = found.results.map((r) => r.url + ' → ' + (r.ok ? r.ms + 'ms' : r.reason)).join('\n');
           if (found.best) {
+            settings.lastRelayOk = found.best.url;
             await applyRelay(found.best.url);
-            st.textContent = found.best.url === F2F_RELAY_URL
+            safeStatus(found.best.url === F2F_RELAY_URL
               ? 'best: this PC (' + found.best.ms + 'ms)'
-              : 'best: ' + found.best.url + ' (' + found.best.ms + 'ms)';
+              : 'best: ' + found.best.url + ' (' + found.best.ms + 'ms)', detail);
             flashNote(found.best.url === F2F_RELAY_URL
               ? 'Fastest: this PC (' + found.best.ms + 'ms) — friends need the same address'
               : 'Using ' + found.best.url + ' — same address on both sides', true);
           } else {
-            const tried = found.candidates.length;
-            st.textContent = 'none found — start relay, then Auto';
-            st.title = 'Probed ' + tried + ' addresses, none answered. Run: node f2f/relay.cjs 4444 0.0.0.0, leave it running, press Auto again.';
+            safeStatus('none found — start relay, then Auto', detail || 'Probed ' + found.candidates.length + ' addresses, none answered. Run: node f2f/relay.cjs 4444 0.0.0.0, leave it running, press Auto again.');
             flashNote('No relay answered — run: node f2f/relay.cjs 4444 0.0.0.0, then Auto again', true);
           }
         } catch (e) {
-          st.textContent = prev || 'relay offline';
+          safeStatus(prev || 'relay offline');
           flashNote('Auto search failed — try Test instead', true);
         } finally {
+          busy = false;
           test.disabled = false;
           auto.disabled = false;
         }
@@ -4302,7 +4422,7 @@ const SETTING_DEFS = [
       row.appendChild(st);
       wrap.appendChild(row);
       host.appendChild(wrap);
-      checkRelay(activeRelayUrl()).then((ok) => { st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'this PC only'; });
+      checkRelay(activeRelayUrl()).then((ok) => { if (st.isConnected) st.textContent = (settings.relayUrl || '') ? (ok ? 'relay online' : 'relay offline') : 'this PC only'; });
     }
   },
   {
@@ -4941,7 +5061,10 @@ async function boot() {
     else p.collapsed = p.collapsed.filter((f) => !!f);
     if (!Array.isArray(p.folders)) p.folders = [];
     if (!p.room) p.room = genCode();
-    if (!p.roomKey) p.roomKey = genSecret();
+    // Never invent a password for an existing room: a public room stays
+    // public (null key) so old code-only invites keep working. Only brand
+    // new rooms get a secret (see defaultProject/createProject).
+    if (!p.hostId && settings.deviceId) p.hostId = settings.deviceId;
     if (p.kind !== 'team' && p.kind !== 'friends') p.kind = 'friends';
     if (p.leaderboard === undefined) p.leaderboard = true;
     if (!p.lbSelf || typeof p.lbSelf !== 'object') p.lbSelf = {};
@@ -5007,6 +5130,11 @@ async function boot() {
   else {
     const n = normalizeRelayUrl(settings.relayUrl);
     settings.relayUrl = (n && n !== F2F_RELAY_URL) ? n : '';
+  }
+  if (typeof settings.lastRelayOk !== 'string') settings.lastRelayOk = '';
+  else {
+    const n = normalizeRelayUrl(settings.lastRelayOk);
+    settings.lastRelayOk = n || '';
   }
   // Existing profiles predate the tour: never ambush them. Only a genuinely
   // fresh download (no stored settings at all) gets the first-run tour.
@@ -5134,14 +5262,19 @@ async function boot() {
   });
   $('rbNew').addEventListener('click', newRoomCode);
   $('rbJoin').addEventListener('click', async () => {
-    if (await joinRoom($('rbJoinCode').value)) $('rbJoinCode').value = '';
+    try {
+      if (await joinRoom($('rbJoinCode').value)) $('rbJoinCode').value = '';
+    } catch (e) {
+      flashNote('Could not join — try again', true);
+    }
   });
 
   $('mpToggle').addEventListener('click', () => setRightbar($('rightbar').classList.contains('hidden')));
   $('connDot').addEventListener('click', toggleConnection);
   $('rbClose').addEventListener('click', () => setRightbar(false));
   $('rbConn').addEventListener('click', toggleConnection);
-  $('rbSettings').addEventListener('click', () => openModal('roomSettings'));
+  $('rbSettings').addEventListener('click', () => openSettings('connection'));
+  $('rbRoomSettings').addEventListener('click', () => openModal('roomSettings'));
   $('roomLbToggle').addEventListener('change', async (e) => {
     const p = activeProject();
     if (!p || !canConfigureRoom()) return;
@@ -5241,8 +5374,10 @@ async function boot() {
   $('confirmCancel').addEventListener('click', () => settleConfirm(false));
   $('updateLater').addEventListener('click', () => closeModals());
   $('updateSkip').addEventListener('click', async () => {
-    if (updateInfoCache) { settings.skipUpdateTag = updateInfoCache.tag; await persistSettings(); }
-    closeModals();
+    try {
+      if (updateInfoCache) { settings.skipUpdateTag = updateInfoCache.tag; await persistSettings(); }
+    } catch (e) { /* skip is remembered best-effort */ }
+    finally { closeModals(); }
   });
   $('updateNow').addEventListener('click', () => {
     const info = updateInfoCache;

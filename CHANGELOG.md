@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.9 — hunter sweep: no more silent empty rooms
+- Joining with a bare code into a locked room now warns first (same code + no password = alone in an empty copy)
+- Upgrades no longer password-protect old public rooms (old invites keep working); new rooms still get a secret + host
+- Relay Auto detects better: any-language ipconfig, skips virtual adapters, tries the saved port on LAN IPs, remembers last-good relay, per-address reasons on hover
+- Test/Auto/Check/Skip hardened: no double-run, no stuck buttons, no blank pages, bad JSON and odd tags handled
+- Fixed the dead "Room settings" button, stale room-relay readouts, and stale-connection reuse after ICE changes
+
 ## 1.2.8 — shorter text, fixed update popup
 - Update popup fixed: buttons no longer overflow (Later / Skip /
   Update & restart, wrapping row), and the body is one short line —
@@ -102,7 +109,8 @@
 - Code blocks with real diagnostics + optional advanced rule pack
 - PlainNotes Lang Engine: hover signatures, Ctrl+Click jump, F2 rename
 - f2f multiplayer: own signaling relay, room passwords, live cursors,
-  host model, per-project rooms, public fallback when the relay is offline
+  host model, per-project rooms (public fallback kept working until the
+  community servers died; removed in 1.2.5)
 - App-level undo/redo (Ctrl+Z / Ctrl+Y) for deleted notes, folders,
   renames; folder delete takes its notes with it
 - Title editing: auto-fit width, double-click / slow-double-click /

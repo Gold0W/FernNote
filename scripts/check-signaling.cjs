@@ -1,4 +1,8 @@
-// Phase 5 regression — signaling must contain NO known-dead public hosts.
+// Regression — the app ships NO public signaling servers (local relay only,
+// plus the user's own shared address at runtime). This script fails RED if a
+// known-dead public host ever gets hard-coded back in. Historical note: the
+// 1.2.4-and-older fallback list (signaling.yjs.dev, *.herokuapp.com) is dead,
+// which is why it was removed — see CHANGELOG 1.2.5.
 // Static (deterministic, fast) + live probe for information only.
 const fs = require('fs');
 const WebSocket = require('ws');

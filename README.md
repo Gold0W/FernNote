@@ -117,8 +117,10 @@ it). Never ship with a raw `vite build` — it wipes app storage.
 4. Your friend pastes the invite → **Join**.
 5. You both see each other's cursors. **New** starts a fresh private room.
 
-Same machine needs no setup (both windows use `ws://127.0.0.1:4444`).
-Both people must be online. No accounts, no central server holding your
+Same machine needs no setup (both windows use `ws://127.0.0.1:4444` —
+and two windows on one PC even sync with the relay stopped, through the
+browser itself, so always verify remote sync with your friend, not a
+second window). Both people must be online. No accounts, no central server holding your
 notes. There is no public fallback anymore — the old public signaling servers
 are dead, so without a shared relay two machines can never find each other.
 

@@ -18,9 +18,11 @@ export const SIGNALING = [
 
 // Normalize a user-entered relay address into a ws(s):// URL, or null.
 // Accepts "192.168.1.5", "192.168.1.5:4444", "ws://host:4444",
-// "wss://relay.example.com", "[::1]:4444". Bare hosts (no scheme given)
-// default to port 4444; explicit ws(s):// URLs keep their own port
-// (so wss://relay.example.com stays on 443 behind Caddy/Nginx).
+// "wss://relay.example.com", "[::1]:4444", bare "::1". Bare hosts (no
+// scheme given) default to port 4444; explicit ws:// without a port also
+// defaults to 4444, while wss:// without a port stays on 443 (reverse
+// proxy). NOTE: path/query are dropped — the relay only serves / and
+// /health at the root, so subpath proxies are not supported (see docs/f2f.md).
 export function normalizeRelayUrl(raw) {
   let s = String(raw || '').trim();
   if (!s) return null;
@@ -28,11 +30,18 @@ export function normalizeRelayUrl(raw) {
     s = s.replace(/^http/i, 'ws');
   }
   const hadScheme = /^(wss?:\/\/)/i.test(s);
-  if (!hadScheme) s = 'ws://' + s;
+  if (!hadScheme) {
+    // Bare IPv6 ("::1", "::1:4444") needs brackets for URL parsing.
+    if (/^::/.test(s) || (/:/.test(s) && !/^\[/.test(s) && !/^[^:]*\.[^:]*:/.test(s) && !/:\d+$/.test(s))) s = '[' + s + ']';
+    else if (/^([0-9a-fA-F:]+):(\d+)$/.test(s) && !/\./.test(s)) s = '[' + s.replace(/:(\d+)$/, ']:$1');
+    s = 'ws://' + s;
+  }
   try {
     const u = new URL(s);
     if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return null;
-    if (!u.hostname || u.hostname === '0.0.0.0') return null;
+    const host = (u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    // Unspecified addresses can never be a relay someone else reaches.
+    if (!host || host === '0.0.0.0' || host === '::' || host === '::ffff:0.0.0.0') return null;
     // Plain ws defaults to our relay port; secure wss defaults to 443
     // (reverse proxy) unless the user gave an explicit port.
     if (!u.port && (u.protocol === 'ws:' )) u.port = String(F2F_RELAY_PORT);
@@ -126,7 +135,7 @@ export class CollabSession {
     const signaling = (opts && Array.isArray(opts.signaling) && opts.signaling.length > 0)
       ? opts.signaling
       : signalingFor(null);
-    const netKey = room + '|' + maxConns + '|' + (password || '') + '|' + signaling.join(',');
+    const netKey = room + '|' + maxConns + '|' + (password || '') + '|' + signaling.join(',') + '|' + JSON.stringify(iceServers || null);
     if (this.provider && this.room === room && this._netKey === netKey) return;
     this._netKey = netKey;
     this._teardownNet();
@@ -145,8 +154,9 @@ export class CollabSession {
       peerOpts: iceServers ? { config: { iceServers } } : {}
     });
     this.provider.awareness.on('change', this._awarenessHandler);
+    this._statusHandler = (e) => this.onStatus(!!(e && e.connected));
     try {
-      this.provider.on('status', (e) => this.onStatus(!!(e && e.connected)));
+      this.provider.on('status', this._statusHandler);
     } catch (err) { /* older builds */ }
     this._pushIdentity();
     this._emitPeers();
@@ -160,6 +170,8 @@ export class CollabSession {
 
   _teardownNet() {
     try { this.provider.awareness.off('change', this._awarenessHandler); } catch (e) {}
+    try { if (this._statusHandler && this.provider.off) this.provider.off('status', this._statusHandler); } catch (e) {}
+    this._statusHandler = null;
     try { this.provider.disconnect(); } catch (e) {}
     try { this.provider.destroy(); } catch (e) {}
     try { this.persist.destroy(); } catch (e) {}
