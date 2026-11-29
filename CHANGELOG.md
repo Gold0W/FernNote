@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.4 — darker page lines
+- Ruled lines darkened so they read as lines, not texture
+
 ## 1.2.3 — bigger icon
 - Icon artwork scaled up to fill the canvas edge to edge (~1.5x; a true
   1.75x would bleed off the square)

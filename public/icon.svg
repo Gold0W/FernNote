@@ -3,7 +3,7 @@
   <rect x="256" y="57" width="225" height="406" rx="27" fill="#E4DCCA"/>
   <line x1="256" y1="57" x2="256" y2="463" stroke="#BEB6A0" stroke-width="6"/>
   <rect x="31" y="57" width="450" height="406" rx="27" fill="none" stroke="#26262C" stroke-width="12"/>
-  <g stroke="#C8C0AC" stroke-width="7" stroke-linecap="round">
+  <g stroke="#91876E" stroke-width="7" stroke-linecap="round">
     <line x1="76" y1="148" x2="211" y2="148"/>
     <line x1="76" y1="211" x2="211" y2="211"/>
     <line x1="76" y1="274" x2="211" y2="274"/>

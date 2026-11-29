@@ -129,7 +129,7 @@ def icon05():
     d.rounded_rectangle([31, 57, 481, 463], 27, outline=(38, 38, 44), width=12)
     for xx in (76, 301):
         for yy in (148, 211, 274, 337, 400):
-            d.line([(xx, yy), (xx + 135, yy)], fill=(200, 192, 172), width=4)
+            d.line([(xx, yy), (xx + 135, yy)], fill=(145, 135, 110), width=4)
     d.line([(256, 313), (256, 171)], fill=(28, 70, 52), width=24)
     for cx, cy, ln, wd, ang, col in [
         (196, 199, 93, 32, -38, (46, 130, 88)),
