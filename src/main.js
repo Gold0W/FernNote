@@ -3615,13 +3615,18 @@ function buildAccountBlock(host) {
     <input id="profileName" type="text" maxlength="24" autocomplete="off" placeholder="Display name" />
     <div id="colorSwatches"></div>`;
   host.appendChild(wrap);
-  syncProfileUI();
-  $('avatarUpload').addEventListener('click', () => $('avatarFile').click());
-  $('avatarFile').addEventListener('change', (e) => {
+  // Scope every lookup to our own block: settings rows are built detached
+  // from the document, so document.getElementById can't see them yet.
+  const q = (sel) => wrap.querySelector(sel);
+  q('#profileName').value = settings.name || '';
+  renderSwatchesInto(q('#colorSwatches'));
+  renderProfileAvatarInto(q('#profileAvatar'));
+  q('#avatarUpload').addEventListener('click', () => q('#avatarFile').click());
+  q('#avatarFile').addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) handleAvatarFile(e.target.files[0]);
     e.target.value = '';
   });
-  $('avatarRemove').addEventListener('click', () => {
+  q('#avatarRemove').addEventListener('click', () => {
     settings.avatar = null;
     persistSettings();
     pushIdentity();
@@ -3629,8 +3634,9 @@ function buildAccountBlock(host) {
     renderProfileAvatar();
     renderPeers(session.peers);
   });
-  $('profileName').addEventListener('input', () => {
-    settings.name = ($('profileName').value || '').trim().slice(0, 24) || 'user';
+  const nameInput = q('#profileName');
+  nameInput.addEventListener('input', () => {
+    settings.name = (nameInput.value || '').trim().slice(0, 24) || 'user';
     persistSettings();
     pushIdentity();
     renderAccount();
@@ -4318,13 +4324,15 @@ function settleConfirm(v) {
   confirmResolve = null;
   if (r) r(v);
 }
-function renderProfileAvatar() {
-  const el = $('profileAvatar');
+function renderProfileAvatar() { renderProfileAvatarInto($('profileAvatar')); }
+function renderProfileAvatarInto(el) {
+  if (!el) return; // settings rows build detached from the document
   el.style.background = myColor();
   setAvatarContent(el, { name: settings.name, avatar: settings.avatar });
 }
-function renderSwatches() {
-  const box = $('colorSwatches');
+function renderSwatches() { renderSwatchesInto($('colorSwatches')); }
+function renderSwatchesInto(box) {
+  if (!box) return; // settings rows build detached from the document
   box.innerHTML = '';
   const auto = document.createElement('button');
   auto.className = 'swatch auto' + (settings.color === 'auto' ? ' sel' : '');
@@ -4351,7 +4359,8 @@ function setColor(c) {
   renderPeers(session.peers);
 }
 function syncProfileUI() {
-  $('profileName').value = settings.name || '';
+  const t = $('profileName');
+  if (t) t.value = settings.name || '';
   renderSwatches();
   renderProfileAvatar();
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+- Fix Account settings crashing with "Could not load": the Profile block
+  used document-wide lookups while settings rows are still detached; all
+  lookups are now scoped to the block with null-safe shared renderers
+
 ## 1.0.1
 - Linux release alongside Windows (`PlainNotes-linux-x64.tar.gz` with a
   `Start-PlainNotes.sh` launcher; needs WebKit2GTK on the system)
