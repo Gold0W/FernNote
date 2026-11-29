@@ -25,13 +25,13 @@ folder together.
 
 - **Rich text, minimal chrome** — bold / italic / underline / strike, H1–H3,
   bullets, numbers, checklists, quote, code, links, undo/redo. Every button
-  can be toggled in Settings → Toolbar (the sliders button next to the note
-  title jumps straight there)
+  can be toggled in Settings → Toolbar (the sliders button at the far right
+  of the formatting bar jumps straight there)
 - **Folders + tabs** — collapsible folder tree with indent guides, ungrouped
-  notes living at the top in plain sight, open notes as tabs. Folders are just
-  labels: empty ones render fine, deleting one never deletes notes (they move
-  out ungrouped). New folders get an automatic name — right-click to rename
-  inline. Single click selects, double-click opens. Ctrl-click toggles,
+  notes living at the top in plain sight, open notes as tabs. Folders start
+  collapsed and open on click; empty ones render fine. Deleting a folder
+  deletes the notes inside it too (Ctrl+Z brings everything back). New folders
+  get an automatic name — right-click to rename inline. Single click selects, double-click opens. Ctrl-click toggles,
   Shift-click picks a range (files XOR folders), drag-and-drop reorders and
   moves everything, right-click for more
 - **Multiplayer rail** — panel on the right, hidden until you open it from the
@@ -109,7 +109,10 @@ signaling so sync keeps working.
 | Double-click note | Open it (single click selects) |
 | Ctrl+Click / Shift+Click | Toggle / range-select notes and folders |
 | Drag note / folder | Reorder, or drop into a folder to move it |
-| Ctrl+B / I / U, Ctrl+Z / Y | Format, undo, redo |
+| Ctrl+B / I / U | Bold / italic / underline |
+| Ctrl+Z / Ctrl+Y (in text) | Undo / redo typing |
+| Ctrl+Z / Ctrl+Y (outside text) | Undo / redo deleted notes, folders, renames |
+| Double-click title (or right-click → Rename) | Rename the open note |
 | Ctrl+Space (in code) | Word + keyword completion |
 | Tab (in code) | Indent (2/4 spaces, see Settings) |
 | F2 (in code) | Rename symbol across the block |
