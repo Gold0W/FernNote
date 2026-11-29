@@ -1,6 +1,6 @@
-"""Export a transparent-background variant of notebook-05.
-Standalone (no imports from the candidate generator): pages + outline +
-ruled lines + bold sprout, all composited on transparency.
+"""Export the FernNote icon (notebook-05 design) at full-bleed size.
+Book fills ~88% of the 512 canvas; transparent background with a
+defining outline so it reads on light and dark surfaces.
 Usage: python make_transparent_icon.py"""
 import math
 import os
@@ -34,18 +34,23 @@ def stamp(img, cx, cy, length, width, angle_deg, fill):
 
 img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
 d = ImageDraw.Draw(img)
-d.rounded_rectangle([106, 141, 256, 406], 18, fill=CREAM)
-d.rounded_rectangle([256, 141, 406, 406], 18, fill=CREAM2)
-d.line([(256, 141), (256, 406)], fill=SEAM, width=4)
-d.rounded_rectangle([106, 141, 406, 406], 18, outline=OUTLINE, width=10)
-for xx in (136, 286):
-    for yy in (190, 232, 274, 316, 358):
-        d.line([(xx, yy), (xx + 90, yy)], fill=LINE, width=3)
-d.line([(S // 2, 300), (S // 2, 205)], fill=STEM, width=17)
-stamp(img, S // 2 - 40, 222, 62, 21, -38, LEAF)
-stamp(img, S // 2 + 40, 194, 62, 21, 38, LEAF)
-stamp(img, S // 2, 168, 56, 19, 90, LEAF_TOP)
+# book block: x 31-481, y 57-463
+d.rounded_rectangle([31, 57, 256, 463], 27, fill=CREAM)
+d.rounded_rectangle([256, 57, 481, 463], 27, fill=CREAM2)
+d.line([(256, 57), (256, 463)], fill=SEAM, width=6)
+d.rounded_rectangle([31, 57, 481, 463], 27, outline=OUTLINE, width=12)
+# ruled lines, centered per page
+for xx in (76, 301):
+    for yy in (148, 211, 274, 337, 400):
+        d.line([(xx, yy), (xx + 135, yy)], fill=LINE, width=4)
+# sprout
+d.line([(256, 313), (256, 171)], fill=STEM, width=24)
+stamp(img, 196, 199, 93, 32, -38, LEAF)
+stamp(img, 316, 157, 93, 32, 38, LEAF)
+stamp(img, 256, 115, 84, 29, 90, LEAF_TOP)
 
 out = r'C:\Users\bliks\.vscode\Folders\AI notebook online\public\icon.png'
 img.save(out)
-print('wrote', out, img.mode, img.size)
+ref = r'C:\Users\bliks\Downloads\icons-fernnote-v2\notebook-05.png'
+img.convert('RGB').save(ref)
+print('wrote icon.png + refreshed notebook-05 reference')

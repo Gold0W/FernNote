@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 — bigger icon
+- Icon artwork scaled up to fill the canvas edge to edge (~1.5x; a true
+  1.75x would bleed off the square)
+
 ## 1.2.2 — transparent icon
 - Icon background removed: the notebook now floats on transparency with a
   defining outline, so it reads on light and dark surfaces alike (app,

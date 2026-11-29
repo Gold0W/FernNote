@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect x="106" y="141" width="150" height="265" rx="18" fill="#EEE8D8"/>
-  <rect x="256" y="141" width="150" height="265" rx="18" fill="#E4DCCA"/>
-  <line x1="256" y1="141" x2="256" y2="406" stroke="#BEB6A0" stroke-width="4"/>
-  <rect x="106" y="141" width="300" height="265" rx="18" fill="none" stroke="#26262C" stroke-width="10"/>
-  <g stroke="#C8C0AC" stroke-width="6" stroke-linecap="round">
-    <line x1="136" y1="190" x2="226" y2="190"/>
-    <line x1="136" y1="232" x2="226" y2="232"/>
-    <line x1="136" y1="274" x2="226" y2="274"/>
-    <line x1="136" y1="316" x2="226" y2="316"/>
-    <line x1="136" y1="358" x2="226" y2="358"/>
-    <line x1="286" y1="190" x2="376" y2="190"/>
-    <line x1="286" y1="232" x2="376" y2="232"/>
-    <line x1="286" y1="274" x2="376" y2="274"/>
-    <line x1="286" y1="316" x2="376" y2="316"/>
-    <line x1="286" y1="358" x2="376" y2="358"/>
+  <rect x="31" y="57" width="225" height="406" rx="27" fill="#EEE8D8"/>
+  <rect x="256" y="57" width="225" height="406" rx="27" fill="#E4DCCA"/>
+  <line x1="256" y1="57" x2="256" y2="463" stroke="#BEB6A0" stroke-width="6"/>
+  <rect x="31" y="57" width="450" height="406" rx="27" fill="none" stroke="#26262C" stroke-width="12"/>
+  <g stroke="#C8C0AC" stroke-width="7" stroke-linecap="round">
+    <line x1="76" y1="148" x2="211" y2="148"/>
+    <line x1="76" y1="211" x2="211" y2="211"/>
+    <line x1="76" y1="274" x2="211" y2="274"/>
+    <line x1="76" y1="337" x2="211" y2="337"/>
+    <line x1="76" y1="400" x2="211" y2="400"/>
+    <line x1="301" y1="148" x2="436" y2="148"/>
+    <line x1="301" y1="211" x2="436" y2="211"/>
+    <line x1="301" y1="274" x2="436" y2="274"/>
+    <line x1="301" y1="337" x2="436" y2="337"/>
+    <line x1="301" y1="400" x2="436" y2="400"/>
   </g>
-  <line x1="256" y1="300" x2="256" y2="205" stroke="#1C4634" stroke-width="24" stroke-linecap="round"/>
-  <ellipse cx="216" cy="224" rx="30" ry="17" fill="#2E8258" transform="rotate(-38 216 224)"/>
-  <ellipse cx="296" cy="196" rx="30" ry="17" fill="#2E8258" transform="rotate(38 296 196)"/>
-  <ellipse cx="256" cy="168" rx="27" ry="16" fill="#3A9158" transform="rotate(90 256 168)"/>
+  <line x1="256" y1="313" x2="256" y2="171" stroke="#1C4634" stroke-width="24" stroke-linecap="round"/>
+  <ellipse cx="196" cy="199" rx="46" ry="16" fill="#2E8258" transform="rotate(-38 196 199)"/>
+  <ellipse cx="316" cy="157" rx="46" ry="16" fill="#2E8258" transform="rotate(38 316 157)"/>
+  <ellipse cx="256" cy="115" rx="42" ry="15" fill="#3A9158" transform="rotate(90 256 115)"/>
 </svg>

@@ -121,18 +121,24 @@ def icon04():
 
 
 def icon05():
-    img = base()
+    img = rounded_bg((26, 26, 31))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([106, 141, 256, 406], 18, fill=CREAM)
-    d.rounded_rectangle([256, 141, 406, 406], 18, fill=(228, 220, 202))
-    d.line([(256, 141), (256, 406)], fill=(190, 182, 160), width=4)
-    for xx in (136, 286):
-        for yy in (190, 232, 274, 316, 358):
-            d.line([(xx, yy), (xx + 90, yy)], fill=(200, 192, 172), width=3)
-    d.line([(S // 2, 300), (S // 2, 205)], fill=(28, 70, 52, 255), width=17)
-    stamp_leaf(img, S // 2 - 40, 222, 62, 21, -38, (46, 130, 88))
-    stamp_leaf(img, S // 2 + 40, 194, 62, 21, 38, (46, 130, 88))
-    stamp_leaf(img, S // 2, 168, 56, 19, 90, (58, 145, 100))
+    d.rounded_rectangle([31, 57, 256, 463], 27, fill=CREAM)
+    d.rounded_rectangle([256, 57, 481, 463], 27, fill=(228, 220, 202))
+    d.line([(256, 57), (256, 463)], fill=(190, 182, 160), width=6)
+    d.rounded_rectangle([31, 57, 481, 463], 27, outline=(38, 38, 44), width=12)
+    for xx in (76, 301):
+        for yy in (148, 211, 274, 337, 400):
+            d.line([(xx, yy), (xx + 135, yy)], fill=(200, 192, 172), width=4)
+    d.line([(256, 313), (256, 171)], fill=(28, 70, 52), width=24)
+    for cx, cy, ln, wd, ang, col in [
+        (196, 199, 93, 32, -38, (46, 130, 88)),
+        (316, 157, 93, 32, 38, (46, 130, 88)),
+        (256, 115, 84, 29, 90, (58, 145, 100)),
+    ]:
+        tile = leaflet(img, ln, wd, col)
+        tile = tile.rotate(-ang, expand=True, resample=Image.BICUBIC)
+        img.paste(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)), tile)
     return img
 
 
