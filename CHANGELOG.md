@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 — transparent icon
+- Icon background removed: the notebook now floats on transparency with a
+  defining outline, so it reads on light and dark surfaces alike (app,
+  exe, README, desktop entry)
+
 ## 1.2.1 — the notebook icon
 - New app icon (open notebook with a sprout, picked from 10 candidates):
   app window, exe file, taskbar, README and Linux desktop entry
