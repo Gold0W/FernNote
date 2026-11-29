@@ -34,7 +34,8 @@ it). Never ship with a raw `vite build` — it wipes app storage.
 ## What you get
 
 - **Rich text, minimal chrome** — bold / italic / underline / strike, H1–H3,
-  bullets, numbers, checklists, quote, code, links, undo/redo. Every button
+  fonts, sizes, text + highlight colors, alignment, indent, bullets,
+  numbers, checklists, quote, code, links, sub/superscript, undo/redo. Every button
   can be toggled in Settings → Toolbar (the sliders button at the far right
   of the formatting bar jumps straight there)
 - **Folders + tabs** — collapsible folder tree with indent guides, ungrouped

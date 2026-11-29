@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.14 — start/join by hand, Docs-style toolbar
+- No more auto-joining a room on launch: the Multiplayer panel has Start room and Join (reveals the code box), Enter joins
+- Toolbar rebuilt the Google Docs way: undo/redo, font + size steppers, bold/italic/underline/strike/sub/superscript, text + highlight colors, align left/center/right/justify, indent/outdent, lists, headings + normal text, quote/code/link
+- Every new button toggles in Settings → Toolbar like the old ones
+
 ## 1.2.13 — duplicate, sorts, tab drag, Trash, relay dot, backups
 - Right-click a note → Duplicate; right-click a folder → Sort ▸ Manual / A–Z / Recently edited
 - Tabs drag left/right with the same accent drop lines as the tree

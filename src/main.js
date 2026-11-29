@@ -12,6 +12,13 @@ import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
+import TextStyle from '@tiptap/extension-text-style';
+import FontFamily from '@tiptap/extension-font-family';
+import Color from '@tiptap/extension-color';
+import Highlight from '@tiptap/extension-highlight';
+import TextAlign from '@tiptap/extension-text-align';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
 import { CollabSession, colorFor, MUTED_COLORS, F2F_RELAY_HEALTH, F2F_RELAY_URL, signalingFor, normalizeRelayUrl, healthFor } from './collab.js';
 import { startTutorial } from './tutorial.js';
 import { loadProjects, saveProjects, saveProjectsSync, loadActiveProjectId, saveActiveProjectId, saveActiveProjectIdSync, loadLegacy, loadSettings, saveSettings } from './storage.js';
@@ -74,7 +81,7 @@ let saveTimer = null;
 let titleTreeTimer = null; // tree refresh lags title typing by a beat so typing stays smooth
 let openNoteSeq = 0; // generation guard: a slow open never renders over a newer one
 let live = false;
-let settings = { name: 'user', color: 'auto', avatar: null, autoStart: true, room: null };
+let settings = { name: 'user', color: 'auto', avatar: null, autoStart: false, room: null };
 // Multi-select: kind is 'notes' | 'folders' | null. Files and folders never mix.
 let selection = { kind: null, ids: [] };
 let anchor = null; // { kind, id }
@@ -1502,6 +1509,10 @@ function renderConn() {
     $('rbStatus').textContent = live ? 'Live' : 'Offline';
     $('rbConn').textContent = live ? 'Disconnect' : 'Connect';
   }
+  const sr = $('rbStartRow');
+  if (sr) sr.classList.toggle('hidden', !!live);
+  const jr = $('rbJoinRow');
+  if (jr && live) jr.classList.add('hidden');
   const dot = $('connDot');
   if (dot) {
     dot.style.display = (settings.mpDisabled || settings.autoStart) ? 'none' : '';
@@ -1600,6 +1611,23 @@ async function claimHost() {
   session.setHostClaim(p.room);
   renderRoomSettings();
   renderPeers(session.peers);
+}
+// Fresh explicit start: no confirm when nobody is here to disturb.
+async function startRoom() {
+  const p = activeProject();
+  if (!p || !session) return;
+  if (settings.mpDisabled) { flashNote('Multiplayer is disabled — turn it on in Settings → General', true); return; }
+  if (live) { flashNote('Already in a room — Disconnect first to start over', true); return; }
+  if (livePeerCount() > 0 || !canConfigureRoom()) return void (await newRoomCode());
+  p.room = genCode();
+  p.roomKey = genSecret();
+  p.hostId = settings.deviceId;
+  await persist();
+  renderRoom();
+  updateConnRow();
+  if (session) session.setHostClaim(p.room);
+  try { await session.ensureOnline(p.room, netOpts()); await rebindEditor(); } catch (e) { /* offline */ }
+  try { renderRoomModal(); } catch (e) { /* panel closed */ }
 }
 async function newRoomCode() {
   const p = activeProject();
@@ -2437,6 +2465,41 @@ const CodeUi = Extension.create({
     return [codeUiPlugin()];
   }
 });
+
+// Font size as a TextStyle attribute (no official package): A− / A+ step
+// through FIXED_SIZES, stored as px. Unset = editor default (15px).
+const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 32, 48, 72];
+const FontSizeAttr = TextStyle.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      fontSize: {
+        default: null,
+        parseHTML: (el) => (el.style && el.style.fontSize) || null,
+        renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {})
+      }
+    };
+  }
+});
+function currentFontPx() {
+  try {
+    const v = editor ? editor.getAttributes('textStyle').fontSize : null;
+    const n = parseInt(String(v || '').replace('px', ''), 10);
+    return Number.isFinite(n) ? n : 15;
+  } catch (e) {
+    return 15;
+  }
+}
+function stepFontSize(dir) {
+  if (!editor) return;
+  const cur = currentFontPx();
+  let next = dir > 0 ? FONT_SIZES.find((s) => s > cur) : [...FONT_SIZES].reverse().find((s) => s < cur);
+  if (next == null) next = dir > 0 ? FONT_SIZES[FONT_SIZES.length - 1] : FONT_SIZES[0];
+  let attrs = {};
+  try { attrs = editor.getAttributes('textStyle') || {}; } catch (e) { attrs = {}; }
+  editor.chain().focus().setMark('textStyle', { ...attrs, fontSize: next + 'px' }).run();
+  renderToolbarState();
+}
 
 // Yjs-backed undo for the editor body (StarterKit history stays off under
 // Collaboration). Remote-applied transactions carry { isChangeOrigin: true }
@@ -3650,6 +3713,14 @@ function makeEditor(frag, startHtml) {
     TaskItem.configure({ nested: true }),
     Placeholder.configure({ placeholder: 'Start writing… Type # + space for a heading, [] for a task.' }),
     CharacterCount,
+    TextStyle,
+    FontSizeAttr,
+    FontFamily.configure({ types: ['textStyle'] }),
+    Color.configure({ types: ['textStyle'] }),
+    Highlight.configure({ multicolor: true }),
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Subscript,
+    Superscript,
     Collaboration.configure({ fragment: frag })
   ];
   // Live cursors only exist while attached to the room; offline is plain local editing.
@@ -3766,22 +3837,123 @@ function renderToolbarState() {
   if (!editor) return;
   const map = [
     ['bold', 'bold'], ['italic', 'italic'], ['underline', 'underline'], ['strike', 'strike'],
+    ['sub', 'subscript'], ['sup', 'superscript'],
     ['h1', 'heading', { level: 1 }], ['h2', 'heading', { level: 2 }], ['h3', 'heading', { level: 3 }],
+    ['para', 'paragraph'],
     ['bullet', 'bulletList'], ['ordered', 'orderedList'], ['task', 'taskList'],
-    ['quote', 'blockquote'], ['code', 'codeBlock']
+    ['quote', 'blockquote'], ['code', 'codeBlock'],
+    ['alignLeft', { textAlign: 'left' }], ['alignCenter', { textAlign: 'center' }],
+    ['alignRight', { textAlign: 'right' }], ['alignJustify', { textAlign: 'justify' }]
   ];
   document.querySelectorAll('#toolbar button[data-cmd]').forEach((btn) => {
     const cmd = btn.getAttribute('data-cmd');
     const found = map.find((m) => m[0] === cmd);
     if (!found) { btn.classList.remove('on'); return; }
     try {
-      const on = found[2] ? editor.isActive(found[1], found[2]) : editor.isActive(found[1]);
+      const on = found[2]
+        ? (typeof found[1] === 'string' ? editor.isActive(found[1], found[2]) : editor.isActive(found[2]))
+        : editor.isActive(found[1]);
       btn.classList.toggle('on', !!on);
     } catch (e) { btn.classList.remove('on'); }
   });
+  // Live labels: current font + size in their tooltips.
+  try {
+    const fb = document.querySelector('#toolbar button[data-cmd="fontFamily"] .tb-label');
+    if (fb) {
+      let ff = '';
+      try { ff = editor.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
+      fb.textContent = shortFontName(ff);
+      const fbtn = document.querySelector('#toolbar button[data-cmd="fontFamily"]');
+      if (fbtn) fbtn.title = ff ? 'Font: ' + ff : 'Font';
+    }
+    const px = currentFontPx() + 'px';
+    const sd = document.querySelector('#toolbar button[data-cmd="sizeDown"]');
+    if (sd) sd.title = 'Smaller text (now ' + px + ')';
+    const su = document.querySelector('#toolbar button[data-cmd="sizeUp"]');
+    if (su) su.title = 'Bigger text (now ' + px + ')';
+  } catch (e) { /* labels are decorative */ }
 }
 
-function runCmd(cmd) {
+const FONTS = [
+  ['Default', ''],
+  ['Arial', 'Arial, sans-serif'],
+  ['Georgia', 'Georgia, serif'],
+  ['Times New Roman', '"Times New Roman", serif'],
+  ['Courier New', '"Courier New", monospace'],
+  ['Verdana', 'Verdana, sans-serif'],
+  ['Trebuchet MS', '"Trebuchet MS", sans-serif']
+];
+function shortFontName(ff) {
+  const s = String(ff || '').toLowerCase();
+  for (const [name, val] of FONTS) {
+    if (!val) continue;
+    const first = val.split(',')[0].replace(/"/g, '').trim().toLowerCase();
+    if (s.includes(first)) return name;
+  }
+  return 'Font';
+}
+function pickFont(btnEl) {
+  if (!editor) return;
+  let cur = '';
+  try { cur = editor.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
+  const r = (btnEl && btnEl.getBoundingClientRect) ? btnEl.getBoundingClientRect() : null;
+  const x = r ? r.left : Math.max(8, window.innerWidth / 2 - 110);
+  const y = r ? r.bottom + 4 : 200;
+  showMenu(x, y, FONTS.map(([name, val]) => ({
+    label: (((cur === val) || (!cur && !val)) ? '✓ ' : '') + name,
+    action: () => {
+      try {
+        if (!val) {
+          let a = {};
+          try { a = { ...(editor.getAttributes('textStyle') || {}) }; } catch (e) {}
+          delete a.fontFamily;
+          editor.chain().focus().setMark('textStyle', a).run();
+        } else {
+          editor.chain().focus().setFontFamily(val).run();
+        }
+      } catch (e) { /* font is decorative */ }
+      renderToolbarState();
+    }
+  })));
+}
+function pickColor(kind) {
+  if (!editor) return;
+  try {
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;';
+    input.setAttribute('aria-hidden', 'true');
+    let cur = '';
+    try {
+      cur = kind === 'text'
+        ? (editor.getAttributes('textStyle').color || '')
+        : (editor.getAttributes('highlight').color || '');
+    } catch (e) {}
+    input.value = /^#[0-9a-fA-F]{6}$/.test(cur) ? cur : (kind === 'text' ? '#161616' : '#ffff00');
+    input.addEventListener('input', () => {
+      try {
+        if (!editor) return;
+        if (kind === 'text') {
+          let a = {};
+          try { a = { ...(editor.getAttributes('textStyle') || {}) }; } catch (e) {}
+          editor.chain().focus().setMark('textStyle', { ...a, color: input.value }).run();
+        } else {
+          editor.chain().focus().setHighlight({ color: input.value }).run();
+        }
+      } catch (e) { /* color is decorative */ }
+      renderToolbarState();
+    });
+    input.addEventListener('change', () => {
+      try { input.remove(); } catch (e) {}
+      try { editor.view.dom.focus(); } catch (e) {}
+    }, { once: true });
+    document.body.appendChild(input);
+    input.click();
+    setTimeout(() => { try { if (input.parentNode) input.remove(); } catch (e) {} }, 60000);
+  } catch (e) { /* picker unavailable */ }
+}
+
+function runCmd(cmd, btnEl) {
   if (!editor) return;
   const ch = editor.chain().focus();
   switch (cmd) {
@@ -3792,6 +3964,20 @@ function runCmd(cmd) {
     case 'h1': ch.toggleHeading({ level: 1 }).run(); break;
     case 'h2': ch.toggleHeading({ level: 2 }).run(); break;
     case 'h3': ch.toggleHeading({ level: 3 }).run(); break;
+    case 'para': ch.setParagraph().run(); break;
+    case 'sub': try { ch.toggleSubscript().run(); } catch (e) {} break;
+    case 'sup': try { ch.toggleSuperscript().run(); } catch (e) {} break;
+    case 'alignLeft': try { ch.setTextAlign('left').run(); } catch (e) {} break;
+    case 'alignCenter': try { ch.setTextAlign('center').run(); } catch (e) {} break;
+    case 'alignRight': try { ch.setTextAlign('right').run(); } catch (e) {} break;
+    case 'alignJustify': try { ch.setTextAlign('justify').run(); } catch (e) {} break;
+    case 'indent': try { ch.sinkListItem('listItem').run(); } catch (e) {} break;
+    case 'outdent': try { ch.liftListItem('listItem').run(); } catch (e) {} break;
+    case 'fontFamily': pickFont(btnEl); break;
+    case 'sizeDown': stepFontSize(-1); break;
+    case 'sizeUp': stepFontSize(1); break;
+    case 'textColor': pickColor('text'); break;
+    case 'highlight': pickColor('mark'); break;
     case 'p': ch.setParagraph().run(); break;
     case 'bullet': ch.toggleBulletList().run(); break;
     case 'ordered': ch.toggleOrderedList().run(); break;
@@ -3867,21 +4053,36 @@ const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 // Toolbar buttons: id, label, one-line description, group. Groups render
 // separated; empty groups collapse away.
 const TOOLBAR_DEFS = [
-  { id: 'bold', label: 'Bold', desc: 'Make text bold (Ctrl+B)', group: 0 },
-  { id: 'italic', label: 'Italic', desc: 'Italic text (Ctrl+I)', group: 0 },
-  { id: 'underline', label: 'Underline', desc: 'Underline text (Ctrl+U)', group: 0 },
-  { id: 'strike', label: 'Strikethrough', desc: 'Strike through text', group: 0 },
-  { id: 'h1', label: 'Heading 1', desc: 'Big section heading', group: 1 },
-  { id: 'h2', label: 'Heading 2', desc: 'Medium section heading', group: 1 },
-  { id: 'h3', label: 'Heading 3', desc: 'Small section heading', group: 1 },
-  { id: 'bullet', label: 'Bulleted list', desc: 'Dot-point list', group: 2 },
-  { id: 'ordered', label: 'Numbered list', desc: 'Numbered list', group: 2 },
-  { id: 'task', label: 'Checklist', desc: 'Tick-box task list', group: 2 },
-  { id: 'quote', label: 'Quote', desc: 'Quoted block', group: 3 },
-  { id: 'code', label: 'Code block', desc: 'Monospace code block', group: 3 },
-  { id: 'link', label: 'Link', desc: 'Attach a hyperlink', group: 3 },
-  { id: 'undo', label: 'Undo', desc: 'Undo last change (Ctrl+Z)', group: 4 },
-  { id: 'redo', label: 'Redo', desc: 'Redo last change (Ctrl+Y)', group: 4 }
+  { id: 'undo', label: 'Undo', desc: 'Undo last change (Ctrl+Z)', group: 0 },
+  { id: 'redo', label: 'Redo', desc: 'Redo last change (Ctrl+Y)', group: 0 },
+  { id: 'fontFamily', label: 'Font', desc: 'Typeface for the selection', group: 1 },
+  { id: 'sizeDown', label: 'Smaller text', desc: 'Step the text size down', group: 1 },
+  { id: 'sizeUp', label: 'Bigger text', desc: 'Step the text size up', group: 1 },
+  { id: 'bold', label: 'Bold', desc: 'Make text bold (Ctrl+B)', group: 2 },
+  { id: 'italic', label: 'Italic', desc: 'Italic text (Ctrl+I)', group: 2 },
+  { id: 'underline', label: 'Underline', desc: 'Underline text (Ctrl+U)', group: 2 },
+  { id: 'strike', label: 'Strikethrough', desc: 'Strike through text', group: 2 },
+  { id: 'sub', label: 'Subscript', desc: 'Lowered small text, like H2O', group: 2 },
+  { id: 'sup', label: 'Superscript', desc: 'Raised small text, like 2 squared', group: 2 },
+  { id: 'textColor', label: 'Text color', desc: 'Color of the letters', group: 3 },
+  { id: 'highlight', label: 'Highlight color', desc: 'Marker behind the text', group: 3 },
+  { id: 'clear', label: 'Clear formatting', desc: 'Strip styles back to plain text', group: 3 },
+  { id: 'alignLeft', label: 'Align left', desc: 'Lines hug the left edge', group: 4 },
+  { id: 'alignCenter', label: 'Align center', desc: 'Lines centered', group: 4 },
+  { id: 'alignRight', label: 'Align right', desc: 'Lines hug the right edge', group: 4 },
+  { id: 'alignJustify', label: 'Justify', desc: 'Lines stretch edge to edge', group: 4 },
+  { id: 'outdent', label: 'Decrease indent', desc: 'Move the list item left', group: 5 },
+  { id: 'indent', label: 'Increase indent', desc: 'Move the list item right', group: 5 },
+  { id: 'bullet', label: 'Bulleted list', desc: 'Dot-point list', group: 6 },
+  { id: 'ordered', label: 'Numbered list', desc: 'Numbered list', group: 6 },
+  { id: 'task', label: 'Checklist', desc: 'Tick-box task list', group: 6 },
+  { id: 'h1', label: 'Heading 1', desc: 'Big section heading', group: 7 },
+  { id: 'h2', label: 'Heading 2', desc: 'Medium section heading', group: 7 },
+  { id: 'h3', label: 'Heading 3', desc: 'Small section heading', group: 7 },
+  { id: 'para', label: 'Normal text', desc: 'Plain paragraph, no heading', group: 7 },
+  { id: 'quote', label: 'Quote', desc: 'Quoted block', group: 8 },
+  { id: 'code', label: 'Code block', desc: 'Monospace code block', group: 8 },
+  { id: 'link', label: 'Link', desc: 'Attach a hyperlink', group: 8 }
 ];
 function applyToolbarVisibility() {
   const vis = settings.toolbarVis || {};
@@ -4842,7 +5043,7 @@ const SETTING_DEFS = [
   },
   {
     id: 'autostart', section: 'general', title: 'Auto-start server', icon: ICON_POWER,
-    desc: 'Join the room automatically on launch. When off, the pill top-right says Connect / Disconnect and you join by hand.',
+    desc: 'Join the room automatically on launch. Off (default) means you Start or Join by hand from the Multiplayer panel.',
     keywords: 'server connect p2p sync launch online auto',
     control(host) {
       host.appendChild(switchControl(settings.autoStart, async (v) => {
@@ -5700,7 +5901,7 @@ async function boot() {
   const storedSettings = await loadSettings();
   const isFirstBoot = !storedSettings;
   settings = Object.assign(
-    { name: 'user' + Math.floor(100 + Math.random() * 900), color: 'auto', avatar: null, autoStart: true },
+    { name: 'user' + Math.floor(100 + Math.random() * 900), color: 'auto', avatar: null, autoStart: false },
     storedSettings || {}
   );
   if (!settings.name) {
@@ -5932,7 +6133,7 @@ async function boot() {
   });
 
   document.querySelectorAll('#toolbar button[data-cmd]').forEach((b) => {
-    b.addEventListener('click', () => runCmd(b.getAttribute('data-cmd')));
+    b.addEventListener('click', () => runCmd(b.getAttribute('data-cmd'), b));
   });
 
   document.addEventListener('click', (e) => {
@@ -5972,9 +6173,22 @@ async function boot() {
     }
   });
   $('rbNew').addEventListener('click', newRoomCode);
+  $('rbStart').addEventListener('click', startRoom);
+  $('rbJoinToggle').addEventListener('click', () => {
+    const row = $('rbJoinRow');
+    if (!row) return;
+    row.classList.toggle('hidden');
+    if (!row.classList.contains('hidden')) $('rbJoinCode').focus();
+  });
+  $('rbJoinCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('rbJoin').click(); }
+  });
   $('rbJoin').addEventListener('click', async () => {
     try {
-      if (await joinRoom($('rbJoinCode').value)) $('rbJoinCode').value = '';
+      if (await joinRoom($('rbJoinCode').value)) {
+        $('rbJoinCode').value = '';
+        $('rbJoinRow').classList.add('hidden');
+      }
     } catch (e) {
       flashNote('Could not join — try again', true);
     }

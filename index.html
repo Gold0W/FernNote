@@ -55,25 +55,44 @@
       </header>
 
       <div id="toolbar" role="toolbar" aria-label="Formatting">
+        <button data-cmd="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+        <button data-cmd="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="fontFamily" class="wide" title="Font"><span class="tb-label">Font</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:11px;height:11px"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button data-cmd="sizeDown" title="Smaller text"><svg viewBox="0 0 24 24"><text x="9" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">A</text><text x="17" y="19" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" font-family="system-ui">−</text></svg></button>
+        <button data-cmd="sizeUp" title="Bigger text"><svg viewBox="0 0 24 24"><text x="9" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">A</text><text x="17" y="19" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" font-family="system-ui">+</text></svg></button>
+        <span class="sep"></span>
         <button data-cmd="bold" title="Bold (Ctrl+B)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor" font-family="system-ui">B</text></svg></button>
         <button data-cmd="italic" title="Italic (Ctrl+I)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="15" font-style="italic" font-weight="700" fill="currentColor" font-family="Georgia, serif">I</text></svg></button>
         <button data-cmd="underline" title="Underline (Ctrl+U)"><svg viewBox="0 0 24 24"><text x="12" y="15.5" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">U</text><line x1="6" y1="19" x2="18" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         <button data-cmd="strike" title="Strikethrough"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">S</text><line x1="5" y1="12.5" x2="19" y2="12.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button data-cmd="sub" title="Subscript"><svg viewBox="0 0 24 24"><text x="9" y="15" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">x</text><text x="17" y="19" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" font-family="system-ui">2</text></svg></button>
+        <button data-cmd="sup" title="Superscript"><svg viewBox="0 0 24 24"><text x="9" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">x</text><text x="17" y="12" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" font-family="system-ui">2</text></svg></button>
         <span class="sep"></span>
-        <button data-cmd="h1" title="Heading 1"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H1</text></svg></button>
-        <button data-cmd="h2" title="Heading 2"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H2</text></svg></button>
-        <button data-cmd="h3" title="Heading 3"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H3</text></svg></button>
+        <button data-cmd="textColor" title="Text color"><svg viewBox="0 0 24 24"><text x="12" y="15" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">A</text><rect x="5" y="18" width="14" height="3" rx="1.5" fill="#c08f8f"/></svg></button>
+        <button data-cmd="highlight" title="Highlight color"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l-5 5v3h3l5-5"/><path d="M13 7l3 3 4-4a1.5 1.5 0 0 0-2-2l-5 3z" fill="currentColor" stroke="none" opacity="0.45"/></svg></button>
+        <button data-cmd="clear" title="Clear formatting"><svg viewBox="0 0 24 24"><text x="10" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui">A</text><line x1="4" y1="19" x2="20" y2="19" stroke="#c08f8f" stroke-width="2" stroke-linecap="round"/><line x1="16" y1="4" x2="21" y2="9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="alignLeft" title="Align left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="14" y2="6"/><line x1="4" y1="11" x2="20" y2="11"/><line x1="4" y1="16" x2="14" y2="16"/><line x1="4" y1="21" x2="20" y2="21"/></svg></button>
+        <button data-cmd="alignCenter" title="Align center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="7" y1="6" x2="17" y2="6"/><line x1="4" y1="11" x2="20" y2="11"/><line x1="7" y1="16" x2="17" y2="16"/><line x1="4" y1="21" x2="20" y2="21"/></svg></button>
+        <button data-cmd="alignRight" title="Align right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="6" x2="20" y2="6"/><line x1="4" y1="11" x2="20" y2="11"/><line x1="10" y1="16" x2="20" y2="16"/><line x1="4" y1="21" x2="20" y2="21"/></svg></button>
+        <button data-cmd="alignJustify" title="Justify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="11" x2="20" y2="11"/><line x1="4" y1="16" x2="20" y2="16"/><line x1="4" y1="21" x2="20" y2="21"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="outdent" title="Decrease indent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="11" y1="6" x2="20" y2="6"/><line x1="11" y1="12" x2="20" y2="12"/><line x1="11" y1="18" x2="20" y2="18"/><polyline points="8 9 4 12 8 15"/></svg></button>
+        <button data-cmd="indent" title="Increase indent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="11" y1="6" x2="20" y2="6"/><line x1="11" y1="12" x2="20" y2="12"/><line x1="11" y1="18" x2="20" y2="18"/><polyline points="14 9 18 12 14 15"/></svg></button>
         <span class="sep"></span>
         <button data-cmd="bullet" title="Bulleted list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5.5" cy="18" r="1.4" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><line x1="10" y1="12" x2="20" y2="12"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button>
         <button data-cmd="ordered" title="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><text x="2.5" y="8.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">1</text><text x="2.5" y="14.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">2</text><text x="2.5" y="20.5" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui">3</text><line x1="11" y1="6" x2="20" y2="6"/><line x1="11" y1="12" x2="20" y2="12"/><line x1="11" y1="18" x2="20" y2="18"/></svg></button>
         <button data-cmd="task" title="Checklist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="9" height="9" rx="2.5"/><polyline points="6 8 7.8 9.8 11 6.5"/><line x1="15" y1="8" x2="21" y2="8"/><line x1="15" y1="13" x2="21" y2="13"/><line x1="3.5" y1="17.5" x2="21" y2="17.5"/></svg></button>
         <span class="sep"></span>
+        <button data-cmd="h1" title="Heading 1"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H1</text></svg></button>
+        <button data-cmd="h2" title="Heading 2"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H2</text></svg></button>
+        <button data-cmd="h3" title="Heading 3"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12.5" font-weight="800" fill="currentColor" font-family="system-ui">H3</text></svg></button>
+        <button data-cmd="para" title="Normal text"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" font-family="system-ui">¶</text></svg></button>
+        <span class="sep"></span>
         <button data-cmd="quote" title="Quote"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor" font-family="Georgia, serif">“”</text></svg></button>
         <button data-cmd="code" title="Code block"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor" font-family="ui-monospace, Consolas, monospace">&lt;/&gt;</text></svg></button>
         <button data-cmd="link" title="Add link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
-        <span class="sep"></span>
-        <button data-cmd="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
-        <button data-cmd="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg></button>
         <span class="sep sep-right"></span>
         <button id="customizeToolbar" class="tool" title="Customize toolbar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
       </div>
@@ -102,6 +121,10 @@
     <aside id="rightbar">
       <div class="rb-head"><span>Multiplayer</span><span class="rb-head-btns"><button id="rbSettings" class="tool" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button id="rbClose" class="tool" title="Hide panel">×</button></span></div>
       <div class="rb-status" id="rbStatusBox"><span class="dot"></span><span id="rbStatus">Offline</span><button id="rbConn" class="btn small">Connect</button></div>
+      <div class="rb-row" id="rbStartRow">
+        <button id="rbStart" class="btn small" style="flex:1" title="Fresh code, you host, connect now">Start room</button>
+        <button id="rbJoinToggle" class="btn small" style="flex:1" title="Paste a friend's invite to join their room">Join</button>
+      </div>
       <div class="rb-hostline hidden" id="rbHostLine"></div>
       <div class="rb-label">Room code</div>
       <div class="rb-code"><code id="rbRoomCode">—</code></div>
@@ -109,7 +132,7 @@
         <button id="rbCopy" class="btn small">Copy</button>
         <button id="rbNew" class="btn small">New</button>
       </div>
-      <div class="rb-join">
+      <div class="rb-join hidden" id="rbJoinRow">
         <input id="rbJoinCode" type="text" placeholder="paste friend's invite" autocomplete="off" spellcheck="false" />
         <button id="rbJoin" class="btn small">Join</button>
       </div>

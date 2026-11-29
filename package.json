@@ -1,6 +1,6 @@
 {
   "name": "plainnotes",
-  "version": "1.2.13",
+  "version": "1.2.14",
   "description": "FernNote — a tiny local-first desktop notes app with realtime P2P collaboration",
   "main": "index.js",
   "scripts": {
@@ -14,7 +14,13 @@
     "f2f:test": "node f2f/test-relay.cjs",
     "audit": "node scripts/audit-wide.cjs"
   },
-  "keywords": ["notes", "collaboration", "neutralino", "yjs", "tiptap"],
+  "keywords": [
+    "notes",
+    "collaboration",
+    "neutralino",
+    "yjs",
+    "tiptap"
+  ],
   "author": "Gold0W",
   "license": "MIT",
   "type": "module",
@@ -29,10 +35,16 @@
     "@tiptap/extension-code-block-lowlight": "^2.27.3",
     "@tiptap/extension-collaboration": "^2.27.3",
     "@tiptap/extension-collaboration-cursor": "^2.26.2",
+    "@tiptap/extension-color": "^2.27.3",
+    "@tiptap/extension-font-family": "^2.27.3",
+    "@tiptap/extension-highlight": "^2.27.3",
     "@tiptap/extension-link": "^2.27.3",
     "@tiptap/extension-placeholder": "^2.27.3",
+    "@tiptap/extension-subscript": "^2.27.3",
+    "@tiptap/extension-superscript": "^2.27.3",
     "@tiptap/extension-task-item": "^2.27.3",
     "@tiptap/extension-task-list": "^2.27.3",
+    "@tiptap/extension-text-align": "^2.27.3",
     "@tiptap/extension-underline": "^2.27.3",
     "@tiptap/starter-kit": "^2.27.3",
     "lowlight": "^2.9.0",
