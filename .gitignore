@@ -12,6 +12,9 @@ token_probe.txt
 # share-ready zips (regenerate with `npm run release`)
 release/
 
+# bulky promo-video sources live on disk only, not in the repo
+promo video/
+
 # logs and editor noise
 *.log
 neutralinojs.log

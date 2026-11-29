@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+- Linux release alongside Windows (`PlainNotes-linux-x64.tar.gz` with a
+  `Start-PlainNotes.sh` launcher; needs WebKit2GTK on the system)
+- Relay: bind-host option plus per-IP/total/topic/payload caps, and honest
+  exposing docs (reverse proxy / Tailscale)
+- Repo cleanup: bulky promo-video sources no longer tracked (kept on disk,
+  ignored) so the file list only shows what users and contributors need
+- App-level undo/redo (Ctrl+Z / Ctrl+Y) for notes, folders and renames;
+  folder delete takes its notes with it
+- Snug auto-fit note title with double-click / slow-double-click /
+  right-click Rename; new folders start collapsed
+
 ## 1.0.0 — first public release
 
 - Local-first notes: folders, tabs, instant search, offline autosave

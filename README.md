@@ -17,9 +17,12 @@ No installer, no admin rights, no account. Everything is stored on your
 computer; sync is peer-to-peer.
 
 Double-click `Start PlainNotes.cmd` in the project folder for a shortcut,
-or grab `release/PlainNotes-win64.zip` (`npm run release` builds it) —
-unzip anywhere and double-click the exe inside. Keep all files in the
-folder together.
+or grab a ready-made download from the
+[releases page](https://github.com/Gold0W/PlainNotes/releases)
+(`PlainNotes-win64.zip` for Windows, `PlainNotes-linux-x64.tar.gz` for
+Linux) — unpack anywhere and run the exe (Windows) or `Start-PlainNotes.sh`
+(Linux; needs WebKit2GTK, e.g. `sudo apt install libwebkit2gtk-4.1-0`).
+Keep all files in the folder together.
 
 ## What you get
 
