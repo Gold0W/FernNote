@@ -33,81 +33,23 @@ it). Never ship with a raw `vite build` — it wipes app storage.
 
 ## What you get
 
-- **Rich text, minimal chrome** — bold / italic / underline / strike, H1–H3,
-  fonts, sizes, text + highlight colors, alignment, indent, bullets,
-  numbers, checklists, quote, code, links, sub/superscript, undo/redo. Every button
-  can be toggled in Settings → Toolbar (the sliders button at the far right
-  of the formatting bar jumps straight there)
-- **Folders + tabs** — collapsible folder tree with indent guides, ungrouped
-  notes living at the top in plain sight, open notes as tabs. Folders start
-  collapsed and open on click; empty ones render fine. Deleting a folder
-  deletes the notes inside it too (Ctrl+Z brings everything back). New folders
-  get an automatic name — right-click to rename inline, Sort, or open the Colour
-  studio. Single click selects, double-click opens. Ctrl-click toggles,
-  Shift-click picks a range (files XOR folders), drag-and-drop reorders and
-  moves everything, right-click for more. Pins float to the top of their folder
-- **Multiplayer rail** — panel on the right, hidden until you open it from the
-  Multiplayer button in the status bar: live status, room code with
-  Copy / Copy invite / New / Join, everyone in the room by name with a HOST
-  badge on the host, room password with Copy / New, and a relay line showing
-  whether you're on your relay (which address, online/offline). Live dots mark
-  the exact notes and folders each person is editing
-- **f2f sync** — the app ships its own signaling relay (`f2f/relay.cjs`, one
-  command to run). Sync traffic goes straight between friends, encrypted;
-  every room carries its own password, baked into the invite
-  (`code.secret`). The relay only introduces peers, it never sees content.
-  There is no public fallback: remote sync needs one shared reachable relay
-  (Settings → Connection → Relay address) — see `docs/f2f.md`
-- **Realtime co-editing** — Yjs CRDT + WebRTC, muted live cursors with names
-  and photos. "Show others' cursors" (on by default, in Settings → Editor)
-  toggles remote carets and selections; the tree and rail always show who is
-  where
-- **Hosts & room settings** — whoever starts a fresh code becomes host
-  (HOST badge next to their name). Only the host can change room settings
-  (leaderboard toggle, fresh codes, new passwords, max peers) — everyone else
-  sees them read-only. If the host leaves, the rail says so and anyone present
-  can claim host; the mesh keeps syncing peer-to-peer in the meantime
-- **Leaderboard** (per project, toggle it from the Multiplayer panel) — ranks
-  everyone who edited the open note: 1st/2nd/3rd, Written / Pasted / Time /
-  Edits columns you sort by clicking, pages, and the rules behind the ?
-  button. Identity is your device (a random ID, no accounts), so renames
-  never split your stats
-- **Settings window** — opens on **Recommended** (replay the tutorial,
-  updates, kill-switch for multiplayer), then This project (counts, version
-  history with Restore, Open Trash in its own window), General, Connection, Editor
-  (slash commands toggle), Toolbar, Code blocks, Appearance (light theme + zoom),
-  Account. Live search across everything
-- **First-run tour** — new installs get a guided walkthrough: a ghost cursor
-  flies from your mouse to each control (new note, write, new folder, sync).
-  Skip steps or all of it; replay anytime from Recommended → Replay tutorial
-- **Code blocks, Docs-style** — language picker (20 languages), syntax
-  colors, Tab indent, auto-closing brackets, bracket diagnostics, trailing
-  whitespace and mixed-indent warnings, JSON validation + duplicate keys +
-  one-click Format, paste detection that asks instead of converting
-- **Advanced diagnostics** (Settings → Code blocks) — a stricter rule pack
-  with technical names per language: abstract-equality, legacy-var,
-  bare-except, singleton-comparison, mutable-default-arg, unused-import,
-  debug-call, unsafe-eval, invalid-operator, wildcard-projection,
-  legacy-substitution, important-override, duplicate-property, tag-balance,
-  plus line-length and blank-line hygiene. Turning it on asks for
-  confirmation first
-- **FernNote Lang Engine** — a tiny built-in tokenizer → symbols →
-  providers pipeline: hover any name for its signature and reference count,
-  Ctrl+Click jumps to definitions or opens URLs, F2 renames across the block,
-  the symbol button lists everything. Backspace/Delete can never eat a code
-  block
-- **Projects** — separate workspaces with own notes, tabs, and room. The
-  New-project popup (name + optional disk folder) scaffolds exactly
-  `<name>/Notes/Welcome.txt` — one folder with one plain text file, nothing
-  else
-- **Local-first** — notes, settings, and projects live in Neutralino storage
-  on your machine (browser storage and offline doc copies as fallback). The
-  only thing that ever leaves your machine is live P2P sync text. Builds
-  preserve your data via `node scripts/build-safe.cjs` — never ship with a
-  raw `vite build`
-- **Automatic updates** — checks GitHub releases on launch and offers
-  Update & restart, Remind me next launch, or Skip this version (also
-  check manually from Settings → Recommended → Updates)
+- Write now — rich text, folders + tabs, pins, folder colours, slash menu, dark / light + zoom
+- Never lose work — Trash (30 days), version history, auto-backups every 5 min
+- Write together — P2P rooms with password, live cursors, no accounts, no cloud
+- Stays yours — notes live on your machine; friends connect through one shared relay you run
+- Keeps itself updated from GitHub releases
+
+<details>
+<summary>Full feature list (for the curious)</summary>
+
+- Rich text with toggleable toolbar buttons, H1–H3, fonts, colors, alignment, lists, quote, code, links
+- Folders (Sort, Colour studio, rename), tabs, drag-and-drop, pins on top
+- Multiplayer rail, room passwords baked into invites, host controls, presence dots
+- Yjs + WebRTC co-editing, self-hosted relay (`f2f/relay.cjs`), no public servers
+- Leaderboard, Settings search, first-run tour, 20-language code blocks with diagnostics
+- Projects, local-first Neutralino storage, storage-safe builds
+
+</details>
 
 ## Share with a friend (different machines need one shared relay)
 
