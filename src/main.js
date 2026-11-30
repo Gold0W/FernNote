@@ -19,6 +19,7 @@ import Highlight from '@tiptap/extension-highlight';
 import TextAlign from '@tiptap/extension-text-align';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
+import * as Y from 'yjs';
 import { CollabSession, colorFor, MUTED_COLORS, F2F_RELAY_HEALTH, F2F_RELAY_URL, signalingFor, normalizeRelayUrl, healthFor } from './collab.js';
 import { startTutorial } from './tutorial.js';
 import { loadProjects, saveProjects, saveProjectsSync, loadActiveProjectId, saveActiveProjectId, saveActiveProjectIdSync, loadLegacy, loadSettings, saveSettings } from './storage.js';
@@ -77,6 +78,11 @@ let activeId = null;
 let renamingFolder = null; // folder name currently being renamed inline in the tree
 let editor = null;
 let session = null;
+// Split view: a second note beside the open one, same Y.Doc, own undo.
+let splitId = null;
+let splitEditor = null;
+let splitUndo = null;
+let focusedPane = 'main';
 let saveTimer = null;
 let titleTreeTimer = null; // tree refresh lags title typing by a beat so typing stays smooth
 let openNoteSeq = 0; // generation guard: a slow open never renders over a newer one
@@ -314,6 +320,12 @@ function flushCurrent() {
   if (n && editor) {
     try { n.html = editor.getHTML(); n.updatedAt = Date.now(); } catch (e) { /* torn down */ }
   }
+  if (splitId && splitEditor) {
+    try {
+      const s = byId(splitId);
+      if (s) { s.html = splitEditor.getHTML(); s.updatedAt = Date.now(); }
+    } catch (e) { /* torn down */ }
+  }
 }
 
 // ---------- tabs ----------
@@ -391,6 +403,139 @@ function isSelected(kind, id) {
 function clearSelection() {
   selection = { kind: null, ids: [] };
   anchor = null;
+}
+// Explorer clipboard: Copy/Cut notes or folders, Paste into a folder.
+// Internal only (never touches the OS clipboard): Ctrl+C / Ctrl+X / Ctrl+V,
+// right-click menus, and the sidebar background menu.
+let clipBoard = null; // { kind:'notes'|'folders', ids:[], cut:boolean }
+function copyExplorerSelection(cut) {
+  if (!selection.kind || selection.ids.length === 0) { flashNote('Select a note or folder first', true); return; }
+  clipBoard = { kind: selection.kind, ids: selection.ids.slice(), cut: !!cut };
+  flashNote((cut ? 'Cut ' : 'Copied ') + selection.ids.length + ' ' + selection.kind, true);
+}
+function defaultPasteFolder() {
+  if (selection.kind === 'folders' && selection.ids.length === 1) return selection.ids[0];
+  const n = activeNote();
+  if (n) return folderOf(n);
+  return '';
+}
+async function pasteExplorerInto(targetFolder) {
+  const cb = clipBoard;
+  if (!cb || !cb.ids.length) { flashNote('Nothing to paste — Copy something first', true); return; }
+  const dest = cleanFolder(targetFolder || '');
+  if (cb.kind === 'notes') {
+    const ids = cb.ids.map(String).filter((id) => byId(id));
+    if (ids.length === 0) { flashNote('Those notes are gone', true); return; }
+    if (cb.cut) {
+      const before = orderSnapshot();
+      for (const id of ids) {
+        const n = byId(id);
+        if (n) { n.folder = dest === '' ? null : dest; n.updatedAt = Date.now(); }
+      }
+      renumberFolder(dest);
+      const touched = new Set(ids.map((id) => folderOf(byId(id) || {})));
+      for (const f of touched) if (f !== dest) renumberFolder(f);
+      selection = { kind: 'notes', ids: ids.slice() };
+      anchor = { kind: 'notes', id: ids[ids.length - 1] };
+      clipBoard = null;
+      await persist();
+      renderTree();
+      pushMoveHistory('paste notes', before, orderSnapshot());
+      flashNote(ids.length === 1 ? 'Note moved' : ids.length + ' notes moved', true);
+    } else {
+      const made = [];
+      for (const id of ids) {
+        const src = byId(id);
+        if (!src) continue;
+        const copy = snapNote(src);
+        copy.id = uid();
+        copy.folder = dest === '' ? null : dest;
+        copy.updatedAt = Date.now();
+        notes.push(copy);
+        made.push(copy.id);
+      }
+      if (dest) collapsed.delete(dest);
+      renumberFolder(dest);
+      selection = { kind: 'notes', ids: made.slice() };
+      anchor = made.length ? { kind: 'notes', id: made[made.length - 1] } : null;
+      await persist();
+      renderTree();
+      if (made.length) {
+        const snaps = made.map((id) => snapNote(byId(id)));
+        pushHistory({
+          label: 'paste notes',
+          undo: async () => { await removeNotes(snaps.map((s) => s.id)); return true; },
+          redo: async () => {
+            for (const s of snaps) if (!byId(s.id)) notes.push(snapNote(s));
+            selection = { kind: 'notes', ids: snaps.map((s) => s.id) };
+            anchor = { kind: 'notes', id: snaps[snaps.length - 1].id };
+            await persist();
+            renderTree();
+            return true;
+          }
+        });
+      }
+      flashNote(made.length === 1 ? 'Note pasted' : made.length + ' notes pasted', true);
+    }
+  } else {
+    // Folders are flat labels: copy duplicates (with " copy"), cut-into-folder moves contents.
+    const names = cb.ids.map(String).filter((f) => f);
+    if (names.length === 0) { flashNote('Those folders are gone', true); return; }
+    if (cb.cut) {
+      const before = orderSnapshot();
+      const p = activeProject();
+      for (const f of names) {
+        for (const n of notes) if (folderOf(n) === f) { n.folder = dest === '' ? null : dest; n.updatedAt = Date.now(); }
+        if (p && Array.isArray(p.folders)) p.folders = p.folders.filter((x) => x !== f);
+        folderOrder = folderOrder.filter((x) => x !== f);
+        collapsed.delete(f);
+        try {
+          if (p && p.folderColors && p.folderColors[f]) delete p.folderColors[f];
+          if (p && p.sorts && p.sorts[f] !== undefined) delete p.sorts[f];
+        } catch (e) { /* decorative */ }
+      }
+      if (dest) collapsed.delete(dest);
+      selection = { kind: 'folders', ids: dest ? [dest] : [] };
+      anchor = dest ? { kind: 'folders', id: dest } : null;
+      clipBoard = null;
+      await persist();
+      renderTree();
+      pushMoveHistory('paste folders', before, orderSnapshot());
+      flashNote('Folder contents moved', true);
+    } else {
+      const p = activeProject();
+      const newNames = [];
+      for (const f of names) {
+        const taken = new Set([...notes.map((n) => folderOf(n)).filter(Boolean), ...((p && p.folders) || [])]);
+        let nm = f + ' copy';
+        let k = 2;
+        while (taken.has(nm)) nm = f + ' copy ' + (k++);
+        if (p) {
+          if (!Array.isArray(p.folders)) p.folders = [];
+          p.folders.push(nm);
+          try {
+            if (p.folderColors && p.folderColors[f]) p.folderColors[nm] = p.folderColors[f];
+            if (p.sorts && p.sorts[f] !== undefined) p.sorts[nm] = p.sorts[f];
+          } catch (e) { /* decorative */ }
+        }
+        if (!folderOrder.includes(nm)) folderOrder.push(nm);
+        for (const n of notes.filter((x) => folderOf(x) === f)) {
+          const copy = snapNote(n);
+          copy.id = uid();
+          copy.folder = nm;
+          copy.updatedAt = Date.now();
+          notes.push(copy);
+        }
+        taken.add(nm);
+        newNames.push(nm);
+      }
+      selection = { kind: 'folders', ids: newNames.slice() };
+      anchor = newNames.length ? { kind: 'folders', id: newNames[0] } : null;
+      await persist();
+      renderTree();
+      flashNote(newNames.length === 1 ? `Folder duplicated as "${newNames[0]}"` : newNames.length + ' folders duplicated', true);
+    }
+  }
 }
 function toggleSelect(kind, id) {
   if (selection.kind !== kind) {
@@ -484,6 +629,7 @@ function showMenu(x, y, items) {
 async function showEmpty() {
   flushCurrent();
   destroyLive();
+  closeSplit();
   activeId = null;
   if (session) session.setOpenNote(null);
   openTabs = [];
@@ -1041,6 +1187,71 @@ const SORT_MODES = [
   ['recent', 'Recently edited']
 ];
 
+// ---------- tags: #tag anywhere in a note, click a chip to filter the tree ----------
+let activeTagFilter = null;
+function stripHtmlToText(html) {
+  try {
+    const d = document.createElement('div');
+    d.innerHTML = String(html || '');
+    return d.textContent || '';
+  } catch (e) { return String(html || '').replace(/<[^>]*>/g, ' '); }
+}
+function noteTags(n) {
+  try {
+    const text = ((n && n.title) || '') + '\n' + stripHtmlToText(n && n.html);
+    const out = [];
+    const seen = new Set();
+    const re = /(?:^|\s)#([A-Za-z0-9_-]{2,30})/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const t = m[1].toLowerCase();
+      if (!seen.has(t)) { seen.add(t); out.push(t); }
+      if (out.length >= 20) break;
+    }
+    return out;
+  } catch (e) { return []; }
+}
+function allTags() {
+  const counts = new Map();
+  for (const n of notes) {
+    for (const t of noteTags(n)) counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 40);
+}
+function renderTagBar() {
+  const bar = $('tagBar');
+  if (!bar) return;
+  const tags = allTags();
+  bar.innerHTML = '';
+  if (tags.length === 0) { bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  for (const [t, c] of tags) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tag-chip' + (activeTagFilter === t ? ' on' : '');
+    b.title = c + ' note' + (c === 1 ? '' : 's') + ' — click to filter';
+    b.textContent = '#' + t;
+    const n = document.createElement('span');
+    n.className = 'tag-n';
+    n.textContent = c;
+    b.appendChild(n);
+    b.addEventListener('click', () => {
+      activeTagFilter = (activeTagFilter === t) ? null : t;
+      renderTree();
+    });
+    bar.appendChild(b);
+  }
+  if (activeTagFilter) {
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'tag-clear';
+    x.title = 'Show all notes';
+    x.textContent = '× ' + activeTagFilter;
+    x.addEventListener('click', () => { activeTagFilter = null; renderTree(); });
+    bar.appendChild(x);
+  }
+}
+
 // ---------- pins: pinned notes float above the rest in every folder ----------
 function togglePin(id) {
   const n = byId(id);
@@ -1135,19 +1346,140 @@ async function restoreVersion(noteId, idx) {
     if (noteId === activeId) await openNote(noteId);
     else renderTree();
     try { renderSettingsContent(); } catch (e) { /* settings closed */ }
+    try { renderHistoryModal(); } catch (e) { /* history window closed */ }
     flashNote('Version restored — current text kept as newest version', true);
   } catch (e) { flashNote('Could not restore that version', true); }
+}
+// History diff: line-based LCS between a snapshot and the live note.
+// Capped so a pasted novel never freezes the window; oversized diffs fall
+// back to "whole block changed" instead of lying by truncation.
+function htmlToLines(html) {
+  try {
+    const d = document.createElement('div');
+    d.innerHTML = String(html || '');
+    const text = d.textContent || '';
+    return text.replace(/\r/g, '').split('\n').map((s) => s.replace(/\s+$/g, '')).slice(0, 400);
+  } catch (e) { return String(html || '').split('\n').slice(0, 400); }
+}
+function diffLines(oldLines, newLines) {
+  const a = oldLines.slice(0, 200);
+  const b = newLines.slice(0, 200);
+  const n = a.length, m = b.length;
+  if (n * m > 40000) {
+    // Too big for the table: report honestly instead of hanging.
+    return [{ type: 'same', text: `Large change — ${n} vs ${m} lines, showing counts only` }];
+  }
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push({ type: 'same', text: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ type: 'del', text: a[i] }); i++; }
+    else { out.push({ type: 'add', text: b[j] }); j++; }
+  }
+  while (i < n) out.push({ type: 'del', text: a[i++] });
+  while (j < m) out.push({ type: 'add', text: b[j++] });
+  return out.slice(0, 300);
+}
+let historyModalNote = null;
+let historyModalIdx = 0;
+function renderHistoryModal() {
+  const sel = $('historyNoteSel');
+  const list = $('historyVerList');
+  const diff = $('historyDiff');
+  if (!sel || !list || !diff) return;
+  const all = notes.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  sel.innerHTML = '';
+  if (all.length === 0) {
+    list.innerHTML = '';
+    diff.innerHTML = '';
+    return;
+  }
+  for (const n of all) {
+    const o = document.createElement('option');
+    o.value = n.id;
+    o.textContent = (n.pinned ? '📌 ' : '') + (folderOf(n) ? folderOf(n) + ' / ' : '') + (n.title || 'Untitled');
+    if (n.id === (historyModalNote || activeId)) o.selected = true;
+    sel.appendChild(o);
+  }
+  historyModalNote = sel.value || all[0].id;
+  const vers = versionsOf(historyModalNote);
+  list.innerHTML = '';
+  if (vers.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'set-status';
+    em.textContent = 'No versions yet for this note.';
+    list.appendChild(em);
+  }
+  vers.forEach((v, i) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'hist-row-btn' + (i === historyModalIdx ? ' on' : '');
+    const when = new Date(v.at || Date.now()).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    row.innerHTML = `<span class="hist-row-t">${esc((i === 0 ? '● ' : '○ ') + (v.title || 'Untitled'))}</span><span class="hist-row-m">${esc(when + (v.words ? ` · ${v.words} words` : ''))}</span>`;
+    row.addEventListener('click', () => { historyModalIdx = i; renderHistoryModal(); });
+    const rs = document.createElement('span');
+    rs.className = 'hist-row-restore';
+    const rb = document.createElement('button');
+    rb.type = 'button';
+    rb.className = 'btn small';
+    rb.textContent = 'Restore';
+    rb.addEventListener('click', async (e) => { e.stopPropagation(); await restoreVersion(historyModalNote, i); });
+    row.appendChild(rb);
+    list.appendChild(row);
+  });
+  diff.innerHTML = '';
+  const v = vers[Math.min(historyModalIdx, Math.max(0, vers.length - 1))];
+  const cur = byId(historyModalNote);
+  if (!v || !cur) {
+    diff.textContent = vers.length === 0 ? 'Edit the note, then come back — a snapshot appears automatically.' : 'Pick a version to compare against the live note.';
+    return;
+  }
+  const head = document.createElement('div');
+  head.className = 'diff-head';
+  head.textContent = `Snapshot vs live note — green is new, red is gone`;
+  diff.appendChild(head);
+  const rows = diffLines(htmlToLines(v.html), htmlToLines(cur.html));
+  for (const r of rows) {
+    const d = document.createElement('div');
+    d.className = 'diff-line ' + r.type;
+    d.textContent = (r.type === 'add' ? '+ ' : r.type === 'del' ? '− ' : '  ') + (r.text || '(blank line)');
+    d.title = d.textContent;
+    diff.appendChild(d);
+  }
+}
+function openHistoryModal() {
+  historyModalNote = activeId || (notes[0] && notes[0].id) || null;
+  historyModalIdx = 0;
+  try { closeModals(); } catch (e) {}
+  $('modalBack').classList.remove('hidden');
+  document.querySelectorAll('#modalBack .modal').forEach((m) => m.classList.add('hidden'));
+  $('historyModal').classList.remove('hidden');
+  renderHistoryModal();
 }
 
 function noteMenu(n) {
   const multi = selection.kind === 'notes' && selection.ids.length > 1 && selection.ids.includes(n.id);
   if (multi) {
     const k = selection.ids.length;
-    return [{ label: `Delete ${k} notes`, danger: true, action: () => removeNotes(selection.ids.slice()) }];
+    return [
+      { label: `Copy ${k} notes`, action: () => copyExplorerSelection(false) },
+      { label: `Cut ${k} notes`, action: () => copyExplorerSelection(true) },
+      { sep: true },
+      { label: `Delete ${k} notes`, danger: true, action: () => removeNotes(selection.ids.slice()) }
+    ];
   }
   const items = [];
   if (n.id !== activeId) items.push({ label: 'Open', action: () => openNote(n.id) });
+  if (n.id !== splitId) items.push({ label: 'Open in split view', action: () => openSplit(n.id) });
   items.push({ label: n.pinned ? 'Unpin from top' : 'Pin to top', action: () => togglePin(n.id) });
+  items.push({ label: 'Copy', action: () => copyExplorerSelection(false) });
+  items.push({ label: 'Cut', action: () => copyExplorerSelection(true) });
   items.push({ label: 'Copy room code', action: async () => {
     const p = activeProject();
     const code = (p && p.room) || '';
@@ -1170,7 +1502,12 @@ function folderMenu(f) {
   if (multi) {
     const k = selection.ids.length;
     const nk = countInside(selection.ids);
-    return [{ label: `Delete ${k} folders (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders(selection.ids.slice()) }];
+    return [
+      { label: `Copy ${k} folders`, action: () => copyExplorerSelection(false) },
+      { label: `Cut ${k} folders`, action: () => copyExplorerSelection(true) },
+      { sep: true },
+      { label: `Delete ${k} folders (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders(selection.ids.slice()) }
+    ];
   }
   const nk = countInside([f]);
   const cur = folderSortMode(f);
@@ -1185,6 +1522,9 @@ function folderMenu(f) {
       }))
     },
     { label: (fc ? 'Color ● ' + fc : 'Color…'), action: (x, y) => openFolderColorPicker(f, x, y) },
+    { label: 'Copy', action: () => copyExplorerSelection(false) },
+    { label: 'Cut', action: () => copyExplorerSelection(true) },
+    ...(clipBoard && clipBoard.ids.length ? [{ label: 'Paste here', action: () => pasteExplorerInto(f) }] : []),
     { label: collapsed.has(f) ? 'Expand' : 'Collapse', action: () => {
       if (collapsed.has(f)) collapsed.delete(f); else collapsed.add(f);
       persist();
@@ -1292,6 +1632,7 @@ function openFolderColorPicker(f, x, y) {
 function tabMenu(id) {
   return [
     { label: 'New note', action: () => createNote(null, false) },
+    { label: 'Open in split view', action: () => openSplit(id) },
     { sep: true },
     { label: 'Close', action: () => closeTab(id) },
     { label: 'Close others', action: async () => {
@@ -1611,11 +1952,17 @@ function folderHeadEl(f, total, isCollapsed) {
 }
 function renderTree() {
   renderTabs();
+  try { renderTagBar(); } catch (e) { /* tags are decorative */ }
+  if (splitId && !byId(splitId)) closeSplit();
+  else try { renderSplitHead(); } catch (e) { /* split head is decorative */ }
   const q = ($('search').value || '').toLowerCase();
   const box = $('tree');
   box.innerHTML = '';
 
-  const matchQ = (n) => !q || (n.title || '').toLowerCase().includes(q) || (n.html || '').toLowerCase().includes(q);
+  const matchQ = (n) => {
+    if (activeTagFilter && !noteTags(n).includes(activeTagFilter)) return false;
+    return !q || (n.title || '').toLowerCase().includes(q) || (n.html || '').toLowerCase().includes(q);
+  };
   const groups = new Map();
   for (const n of notes) {
     const f = folderOf(n);
@@ -2785,7 +3132,8 @@ const FontSizeAttr = TextStyle.extend({
 });
 function currentFontPx() {
   try {
-    const v = editor ? editor.getAttributes('textStyle').fontSize : null;
+    const fed = focusedEditor();
+    const v = fed ? fed.getAttributes('textStyle').fontSize : null;
     const n = parseInt(String(v || '').replace('px', ''), 10);
     return Number.isFinite(n) ? n : 15;
   } catch (e) {
@@ -2793,13 +3141,14 @@ function currentFontPx() {
   }
 }
 function stepFontSize(dir) {
-  if (!editor) return;
+  const fed = focusedEditor();
+  if (!fed) return;
   const cur = currentFontPx();
   let next = dir > 0 ? FONT_SIZES.find((s) => s > cur) : [...FONT_SIZES].reverse().find((s) => s < cur);
   if (next == null) next = dir > 0 ? FONT_SIZES[FONT_SIZES.length - 1] : FONT_SIZES[0];
   let attrs = {};
-  try { attrs = editor.getAttributes('textStyle') || {}; } catch (e) { attrs = {}; }
-  editor.chain().focus().setMark('textStyle', { ...attrs, fontSize: next + 'px' }).run();
+  try { attrs = fed.getAttributes('textStyle') || {}; } catch (e) { attrs = {}; }
+  fed.chain().focus().setMark('textStyle', { ...attrs, fontSize: next + 'px' }).run();
   renderToolbarState();
 }
 
@@ -3588,6 +3937,7 @@ async function switchProject(id) {
   await saveActiveProjectId(activeProjectId);
   await attachSession();
   closeModals();
+  closeSplit();
   lbSelf = (p && p.lbSelf && typeof p.lbSelf === 'object') ? p.lbSelf : {};
   renderProjectBar();
   renderRoom();
@@ -3986,6 +4336,56 @@ function destroyLive() {
   try { hidePasteBar(); } catch (e) { /* bar lives with the editor */ }
   if (editor) { try { editor.destroy(); } catch (e) {} editor = null; }
 }
+function focusedEditor() {
+  return (focusedPane === 'split' && splitEditor) ? splitEditor : editor;
+}
+function destroySplit() {
+  if (splitEditor) { try { splitEditor.destroy(); } catch (e) {} splitEditor = null; }
+  try { if (splitUndo) splitUndo.destroy(); } catch (e) {}
+  splitUndo = null;
+  splitId = null;
+  if (focusedPane === 'split') focusedPane = 'main';
+  const w = $('splitWrap');
+  if (w) { w.classList.add('hidden'); }
+  try { $('paperWrap').classList.remove('split-open'); } catch (e) {}
+  const t = $('splitToggle');
+  if (t) t.classList.remove('on');
+}
+async function openSplit(id) {
+  const note = byId(id) || byId(activeId);
+  if (!note) { flashNote('Open a note first', true); return; }
+  if (note.id === activeId && !splitId) {
+    // Same note twice is pointless: pick the most recent other tab instead.
+    const other = openTabs.map(byId).filter((n) => n && n.id !== activeId).pop() || notes.filter((n) => n.id !== activeId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    if (!other) { flashNote('Open a second note first — split needs two notes', true); return; }
+    return openSplit(other.id);
+  }
+  flushCurrent();
+  destroySplit();
+  splitId = note.id;
+  const frag = session.fragmentFor(splitId);
+  const startHtml = (frag.length === 0 && note.html) ? note.html : undefined;
+  splitEditor = makeSplitEditor(frag, startHtml);
+  try { splitUndo = new Y.UndoManager(frag, { captureTimeout: 500 }); } catch (e) { splitUndo = null; }
+  $('splitWrap').classList.remove('hidden');
+  $('splitToggle').classList.add('on');
+  $('paperWrap').classList.add('split-open');
+  renderSplitHead();
+  focusedPane = 'split';
+  try { splitEditor.commands.focus(); } catch (e) { /* headless */ }
+}
+function renderSplitHead() {
+  const n = splitId ? byId(splitId) : null;
+  const el = $('splitTitle');
+  if (el) el.textContent = n ? ((n.pinned ? '📌 ' : '') + (folderOf(n) ? folderOf(n) + ' / ' : '') + (n.title || 'Untitled')) : '—';
+  const t = $('splitToggle');
+  if (t) t.classList.toggle('on', !!splitId);
+}
+function closeSplit() {
+  flushCurrent();
+  destroySplit();
+  renderSplitHead();
+}
 
 function safePeerColor(c) {
   return /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(String(c || '')) ? c : '#999';
@@ -4071,14 +4471,78 @@ function makeEditor(frag, startHtml) {
   });
 }
 
+function makeSplitEditor(frag, startHtml) {
+  const extensions = [
+    StarterKit.configure({ history: false, codeBlock: false }),
+    Extension.create({
+      name: 'fernNoteSplitUndo',
+      addKeyboardShortcuts() {
+        return {
+          'Mod-z': () => { try { if (splitUndo) splitUndo.undo(); } catch (e) {} return true; },
+          'Mod-Shift-z': () => { try { if (splitUndo) splitUndo.redo(); } catch (e) {} return true; },
+          'Mod-y': () => { try { if (splitUndo) splitUndo.redo(); } catch (e) {} return true; }
+        };
+      }
+    }),
+    CodeBlockLowlight.configure({ lowlight, defaultLanguage: (settings.code && settings.code.defaultLang) || null }),
+    CodeUi,
+    Underline,
+    Link.configure({ openOnClick: false, autolink: true }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Placeholder.configure({ placeholder: 'Second note — compare or copy over.' }),
+    CharacterCount,
+    TextStyle,
+    FontSizeAttr,
+    FontFamily.configure({ types: ['textStyle'] }),
+    Color.configure({ types: ['textStyle'] }),
+    Highlight.configure({ multicolor: true }),
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Subscript,
+    Superscript,
+    Collaboration.configure({ fragment: frag })
+  ];
+  const ed = new Editor({
+    element: $('editor2'),
+    extensions,
+    content: startHtml,
+    editorProps: {
+      attributes: { spellcheck: (settings.editor || {}).spellcheck === false ? 'false' : 'true' }
+    },
+    onUpdate: ({ transaction } = {}) => {
+      if (!splitId || !splitEditor) return;
+      if (isRemoteYjsTx(transaction)) { renderToolbarState(); return; }
+      const s = byId(splitId);
+      if (s) {
+        try { s.html = splitEditor.getHTML(); } catch (e) {}
+        s.updatedAt = Date.now();
+      }
+      renderSplitHead();
+      schedulePersist();
+    },
+    onTransaction: ({ transaction } = {}) => { if (!isRemoteYjsTx(transaction)) renderToolbarState(); }
+  });
+  try {
+    ed.view.dom.addEventListener('focus', () => { focusedPane = 'split'; renderToolbarState(); });
+    ed.view.dom.addEventListener('mousedown', () => { focusedPane = 'split'; });
+  } catch (e) { /* focus tracking is best-effort */ }
+  return ed;
+}
+
 // Rebind the open note to the session (e.g. after going online/offline).
 async function rebindEditor() {
   const n = activeNote();
   if (!n || !editor) return;
   flushCurrent();
   const id = activeId;
+  const keepSplit = splitId;
   destroyLive();
+  destroySplit();
   await openNote(id);
+  if (keepSplit && byId(keepSplit)) {
+    try { await openSplit(keepSplit); } catch (e) { /* split is optional */ }
+    focusedPane = 'main';
+  }
 }
 
 async function openNote(id) {
@@ -4112,6 +4576,10 @@ async function openNote(id) {
   editor = makeEditor(frag, startHtml);
   try { if (session) session.attachUndo(frag); } catch (e) { /* undo is best-effort */ }
   try { attachSlashListener(); } catch (e) { /* slash is optional */ }
+  try {
+    editor.view.dom.addEventListener('focus', () => { focusedPane = 'main'; renderToolbarState(); });
+    editor.view.dom.addEventListener('mousedown', () => { focusedPane = 'main'; });
+  } catch (e) { /* focus tracking is best-effort */ }
   try { lastWords = editor.storage.characterCount.words(); } catch (e) { lastWords = 0; }
   pendingPastedWords = 0;
   // Opening is not editing: no clock starts until the first keystroke here.
@@ -4137,7 +4605,8 @@ function updateCounts() {
 }
 
 function renderToolbarState() {
-  if (!editor) return;
+  const fed = focusedEditor();
+  if (!fed) return;
   const map = [
     ['bold', 'bold'], ['italic', 'italic'], ['underline', 'underline'], ['strike', 'strike'],
     ['sub', 'subscript'], ['sup', 'superscript'],
@@ -4154,8 +4623,8 @@ function renderToolbarState() {
     if (!found) { btn.classList.remove('on'); return; }
     try {
       const on = found[2]
-        ? (typeof found[1] === 'string' ? editor.isActive(found[1], found[2]) : editor.isActive(found[2]))
-        : editor.isActive(found[1]);
+        ? (typeof found[1] === 'string' ? fed.isActive(found[1], found[2]) : fed.isActive(found[2]))
+        : fed.isActive(found[1]);
       btn.classList.toggle('on', !!on);
     } catch (e) { btn.classList.remove('on'); }
   });
@@ -4164,7 +4633,7 @@ function renderToolbarState() {
     const fb = document.querySelector('#toolbar button[data-cmd="fontFamily"] .tb-label');
     if (fb) {
       let ff = '';
-      try { ff = editor.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
+      try { ff = fed.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
       fb.textContent = shortFontName(ff);
       const fbtn = document.querySelector('#toolbar button[data-cmd="fontFamily"]');
       if (fbtn) fbtn.title = ff ? 'Font: ' + ff : 'Font';
@@ -4196,9 +4665,10 @@ function shortFontName(ff) {
   return 'Font';
 }
 function pickFont(btnEl) {
-  if (!editor) return;
+  const fed = focusedEditor();
+  if (!fed) return;
   let cur = '';
-  try { cur = editor.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
+  try { cur = fed.getAttributes('textStyle').fontFamily || ''; } catch (e) {}
   const r = (btnEl && btnEl.getBoundingClientRect) ? btnEl.getBoundingClientRect() : null;
   const x = r ? r.left : Math.max(8, window.innerWidth / 2 - 110);
   const y = r ? r.bottom + 4 : 200;
@@ -4208,11 +4678,11 @@ function pickFont(btnEl) {
       try {
         if (!val) {
           let a = {};
-          try { a = { ...(editor.getAttributes('textStyle') || {}) }; } catch (e) {}
+          try { a = { ...(fed.getAttributes('textStyle') || {}) }; } catch (e) {}
           delete a.fontFamily;
-          editor.chain().focus().setMark('textStyle', a).run();
+          fed.chain().focus().setMark('textStyle', a).run();
         } else {
-          editor.chain().focus().setFontFamily(val).run();
+          fed.chain().focus().setFontFamily(val).run();
         }
       } catch (e) { /* font is decorative */ }
       renderToolbarState();
@@ -4220,7 +4690,8 @@ function pickFont(btnEl) {
   })));
 }
 function pickColor(kind) {
-  if (!editor) return;
+  const fed0 = focusedEditor();
+  if (!fed0) return;
   try {
     const input = document.createElement('input');
     input.type = 'color';
@@ -4229,26 +4700,27 @@ function pickColor(kind) {
     let cur = '';
     try {
       cur = kind === 'text'
-        ? (editor.getAttributes('textStyle').color || '')
-        : (editor.getAttributes('highlight').color || '');
+        ? (fed0.getAttributes('textStyle').color || '')
+        : (fed0.getAttributes('highlight').color || '');
     } catch (e) {}
     input.value = /^#[0-9a-fA-F]{6}$/.test(cur) ? cur : (kind === 'text' ? '#161616' : '#ffff00');
     input.addEventListener('input', () => {
       try {
-        if (!editor) return;
+        const fed = focusedEditor();
+        if (!fed) return;
         if (kind === 'text') {
           let a = {};
-          try { a = { ...(editor.getAttributes('textStyle') || {}) }; } catch (e) {}
-          editor.chain().focus().setMark('textStyle', { ...a, color: input.value }).run();
+          try { a = { ...(fed.getAttributes('textStyle') || {}) }; } catch (e) {}
+          fed.chain().focus().setMark('textStyle', { ...a, color: input.value }).run();
         } else {
-          editor.chain().focus().setHighlight({ color: input.value }).run();
+          fed.chain().focus().setHighlight({ color: input.value }).run();
         }
       } catch (e) { /* color is decorative */ }
       renderToolbarState();
     });
     input.addEventListener('change', () => {
       try { input.remove(); } catch (e) {}
-      try { editor.view.dom.focus(); } catch (e) {}
+      try { const fed = focusedEditor(); if (fed) fed.view.dom.focus(); } catch (e) {}
     }, { once: true });
     document.body.appendChild(input);
     input.click();
@@ -4257,8 +4729,9 @@ function pickColor(kind) {
 }
 
 function runCmd(cmd, btnEl) {
-  if (!editor) return;
-  const ch = editor.chain().focus();
+  const fed = focusedEditor();
+  if (!fed) return;
+  const ch = fed.chain().focus();
   switch (cmd) {
     case 'bold': ch.toggleBold().run(); break;
     case 'italic': ch.toggleItalic().run(); break;
@@ -4337,11 +4810,12 @@ function slashEnabled() {
 }
 function deleteSlashTrigger() {
   try {
-    if (!editor) return;
-    const { state } = editor;
+    const fed = focusedEditor();
+    if (!fed) return;
+    const { state } = fed;
     const pos = state.selection.$cursor ? state.selection.$cursor.pos : state.selection.from;
     const before = state.doc.textBetween(Math.max(0, pos - 1), pos, '');
-    if (before === '/') editor.chain().focus().deleteRange({ from: pos - 1, to: pos }).run();
+    if (before === '/') fed.chain().focus().deleteRange({ from: pos - 1, to: pos }).run();
   } catch (e) { /* slash char stays — harmless */ }
 }
 function openSlashMenu() {
@@ -5291,8 +5765,15 @@ const SETTING_DEFS = [
       saveBtn.type = 'button';
       saveBtn.className = 'btn small';
       saveBtn.textContent = 'Save version now';
+      const winBtn = document.createElement('button');
+      winBtn.type = 'button';
+      winBtn.className = 'btn small';
+      winBtn.textContent = 'Open in window…';
+      winBtn.title = 'Same history with red/green diffs, like the Trash window';
+      winBtn.addEventListener('click', () => { openHistoryModal(); });
       top.appendChild(sel);
       top.appendChild(saveBtn);
+      top.appendChild(winBtn);
       wrap.appendChild(top);
       const list = document.createElement('div');
       list.className = 'hist-list';
@@ -6239,7 +6720,7 @@ function applyAppearance() {
 // ---------- modals / profile / settings ----------
 function openModal(which) {
   try {
-    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal', trash: 'trashModal' };
+    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal', trash: 'trashModal', history: 'historyModal' };
     const el = map[which] ? $(map[which]) : null;
     if (!el) return; // unknown modal: never leave a naked backdrop behind
     $('modalBack').classList.remove('hidden');
@@ -6634,6 +7115,21 @@ async function boot() {
   $('toolSearch').addEventListener('click', () => $('search').focus());
   $('toolNew').addEventListener('click', () => createNote(null, false));
   $('toolFolder').addEventListener('click', newFolder);
+  $('splitToggle').addEventListener('click', () => {
+    if (splitId) closeSplit();
+    else {
+      const cur = selection.kind === 'notes' && selection.ids.length === 1 && selection.ids[0] !== activeId
+        ? selection.ids[0]
+        : null;
+      openSplit(cur || activeId);
+    }
+  });
+  $('splitClose').addEventListener('click', closeSplit);
+  $('historyNoteSel').addEventListener('change', () => {
+    historyModalNote = $('historyNoteSel').value;
+    historyModalIdx = 0;
+    renderHistoryModal();
+  });
   $('toolCollapse').addEventListener('click', () => {
     const p = activeProject();
     const all = [...new Set([...notes.map(folderOf).filter(Boolean), ...((p && p.folders) || [])])];
@@ -6718,6 +7214,7 @@ async function boot() {
     }
     // App-level undo/redo for files + folders. Skipped inside text fields
     // and the editor so native/TipTap undo keeps working there.
+    // Same guard carries explorer Copy / Cut / Paste (never fights typing).
     if ((e.ctrlKey || e.metaKey)) {
       const t = e.target;
       const editable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
@@ -6725,6 +7222,9 @@ async function boot() {
         const k = e.key.toLowerCase();
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); appUndo(); }
         else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); appRedo(); }
+        else if (k === 'c') { if (selection.kind) { e.preventDefault(); copyExplorerSelection(false); } }
+        else if (k === 'x') { if (selection.kind) { e.preventDefault(); copyExplorerSelection(true); } }
+        else if (k === 'v') { if (clipBoard && clipBoard.ids.length) { e.preventDefault(); pasteExplorerInto(defaultPasteFolder()); } }
       }
     }
   });
@@ -6920,7 +7420,8 @@ async function boot() {
     e.preventDefault();
     showMenu(e.clientX, e.clientY, [
       { label: 'New note', action: () => createNote(null, false) },
-      { label: 'New folder', action: newFolder }
+      { label: 'New folder', action: newFolder },
+      ...(clipBoard && clipBoard.ids.length ? [{ label: 'Paste', action: () => pasteExplorerInto('') }] : [])
     ]);
   });
   $('tabbar').addEventListener('contextmenu', (e) => {

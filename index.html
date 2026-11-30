@@ -30,6 +30,7 @@
       <div class="side-row">
         <input id="search" type="text" placeholder="Search notes" autocomplete="off" />
       </div>
+      <div id="tagBar" class="hidden"></div>
 
       <div id="tree"></div>
 
@@ -45,6 +46,7 @@
     <main id="main">
       <div id="tabbar">
         <div id="tabs"></div>
+        <button id="splitToggle" class="tool" title="Split view — second note beside this one">◫</button>
       </div>
 
       <header id="topbar">
@@ -107,6 +109,10 @@
       <div id="paperWrap">
         <div id="paper">
           <div id="editor"></div>
+        </div>
+        <div id="splitWrap" class="hidden">
+          <div id="splitHead"><span id="splitTitle">—</span><button id="splitClose" class="tool" title="Close split">×</button></div>
+          <div id="splitPaper"><div id="editor2"></div></div>
         </div>
         <div id="emptyState" class="hidden">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
@@ -265,6 +271,12 @@
       <div class="modal-head"><span>Trash</span><button class="tool modal-x" data-close title="Close">×</button></div>
       <div class="modal-sub">Soft-deleted notes and folders wait here 30 days, then vanish for good.</div>
       <div id="trashList"></div>
+    </div>
+    <div id="historyModal" class="modal wide hidden">
+      <div class="modal-head"><span>Version history</span><button class="tool modal-x" data-close title="Close">×</button></div>
+      <div class="modal-sub">Snapshot vs live note — green is new, red is gone. Restoring keeps the current text first.</div>
+      <select id="historyNoteSel" class="hist-sel" aria-label="Note for version history"></select>
+      <div class="hist-cols"><div id="historyVerList" class="hist-verlist"></div><div id="historyDiff" class="hist-diff"></div></div>
     </div>
     <div id="lbModal" class="modal lb-wide hidden">      <div class="lb-head">
         <button id="lbRulesBtn" class="tool" title="How stats are counted">?</button>

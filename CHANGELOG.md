@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.16 — tags, split view, history diffs, explorer copy/paste
+- Tags: type #tag anywhere, click a chip under search to filter the tree
+- Split view: second note beside the open one for compare or copy-over, own undo
+- History window: snapshot vs live note with red/green diffs, like the Trash window
+- Explorer copy/paste: right-click or Ctrl+C / Ctrl+X / Ctrl+V for notes and folders
+
 ## 1.2.15 — pins, folder colours, history in This project, slash, light theme
 - Pin notes to the top: pin button left of the icon, right-click → Pin, pinned floats above the rest
 - Folder Colour studio: right-click a folder → Colour, themed rows + custom hex + live preview
