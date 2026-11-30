@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.15 — pins, folder colours, history in This project, slash, light theme
+- Pin notes to the top: pin button left of the icon, right-click → Pin, pinned floats above the rest
+- Folder Colour studio: right-click a folder → Colour, themed rows + custom hex + live preview
+- Settings → This project: counts, version history with Restore, Open Trash in its own window
+- Editor → Slash commands toggle: type / for headings, lists, quote and code
+- Appearance → Light theme + Zoom slider with Ctrl+= / Ctrl+- / Ctrl+0
+
 ## 1.2.14 — start/join by hand, Docs-style toolbar
 - No more auto-joining a room on launch: the Multiplayer panel has Start room and Join (reveals the code box), Enter joins
 - Toolbar rebuilt the Google Docs way: undo/redo, font + size steppers, bold/italic/underline/strike/sub/superscript, text + highlight colors, align left/center/right/justify, indent/outdent, lists, headings + normal text, quote/code/link

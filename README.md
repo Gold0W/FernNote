@@ -42,9 +42,10 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   notes living at the top in plain sight, open notes as tabs. Folders start
   collapsed and open on click; empty ones render fine. Deleting a folder
   deletes the notes inside it too (Ctrl+Z brings everything back). New folders
-  get an automatic name — right-click to rename inline. Single click selects, double-click opens. Ctrl-click toggles,
+  get an automatic name — right-click to rename inline, Sort, or open the Colour
+  studio. Single click selects, double-click opens. Ctrl-click toggles,
   Shift-click picks a range (files XOR folders), drag-and-drop reorders and
-  moves everything, right-click for more
+  moves everything, right-click for more. Pins float to the top of their folder
 - **Multiplayer rail** — panel on the right, hidden until you open it from the
   Multiplayer button in the status bar: live status, room code with
   Copy / Copy invite / New / Join, everyone in the room by name with a HOST
@@ -72,8 +73,10 @@ it). Never ship with a raw `vite build` — it wipes app storage.
   button. Identity is your device (a random ID, no accounts), so renames
   never split your stats
 - **Settings window** — opens on **Recommended** (replay the tutorial,
-  updates, kill-switch for multiplayer), then General, Connection, Editor,
-  Toolbar, Code blocks, Appearance, Account. Live search across everything
+  updates, kill-switch for multiplayer), then This project (counts, version
+  history with Restore, Open Trash in its own window), General, Connection, Editor
+  (slash commands toggle), Toolbar, Code blocks, Appearance (light theme + zoom),
+  Account. Live search across everything
 - **First-run tour** — new installs get a guided walkthrough: a ghost cursor
   flies from your mouse to each control (new note, write, new folder, sync).
   Skip steps or all of it; replay anytime from Recommended → Replay tutorial

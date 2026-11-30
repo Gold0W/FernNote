@@ -182,6 +182,8 @@ async function persist() {
   const sv = $('saved');
   if (sv) sv.textContent = 'saving…';
   syncProjectState();
+  // Quiet auto-snapshot for version history: at most one per note per gap, skips identical text.
+  try { if (activeId) snapshotNote(activeId, false); } catch (e) { /* history is best-effort */ }
   let ok = false;
   try {
     ok = (await saveProjects(projects)) && (await saveActiveProjectId(activeProjectId));
@@ -614,7 +616,8 @@ async function deleteTrashEntryForever(id) {
   const entry = trashOf().find((e) => e.id === id);
   trashDrop(id);
   await persist();
-  renderSettingsContent();
+  try { renderSettingsContent(); } catch (e) { /* settings closed */ }
+  try { renderTrashModal(); } catch (e) { /* trash window closed */ }
   flashNote(entry ? `"${entry.title || 'item'}" deleted forever` : 'Deleted forever', true);
 }
 async function emptyTrash() {
@@ -629,8 +632,76 @@ async function emptyTrash() {
   const p = activeProject();
   if (p) p.trash = [];
   await persist();
-  renderSettingsContent();
+  try { renderSettingsContent(); } catch (e) { /* settings closed */ }
+  try { renderTrashModal(); } catch (e) { /* trash window closed */ }
   flashNote('Trash emptied', true);
+}
+// Dedicated trash window: opened from Settings → This project → Open Trash.
+// Same detailed lines as the inline list, but in its own modal.
+function buildTrashRows(box) {
+  box.innerHTML = '';
+  const items = trashOf();
+  const bar = document.createElement('div');
+  bar.className = 'trash-bar';
+  const info = document.createElement('span');
+  info.className = 'set-status';
+  info.textContent = items.length === 0 ? 'Trash is empty' : `${items.length} item${items.length === 1 ? '' : 's'} · auto-deletes after ${TRASH_DAYS} days`;
+  bar.appendChild(info);
+  if (items.length > 0) {
+    const empty = document.createElement('button');
+    empty.type = 'button';
+    empty.className = 'btn small danger';
+    empty.textContent = 'Empty Trash';
+    empty.addEventListener('click', async () => { await emptyTrash(); });
+    bar.appendChild(empty);
+  }
+  box.appendChild(bar);
+  for (const e of items) {
+    const row = document.createElement('div');
+    row.className = 'trash-row';
+    const kb = trashBytes(e) / 1024;
+    const kbS = kb < 10 ? kb.toFixed(1) : Math.round(kb).toString();
+    const nn = (e.notes || []).length;
+    const words = trashWords(e);
+    const folders = (e.folders && e.folders.length) ? ` · in ${e.folders.join(', ').slice(0, 60)}` : '';
+    const t = document.createElement('div');
+    t.className = 'trash-title';
+    t.textContent = (e.kind === 'folders' ? '📁 ' : '📄 ') + (e.title || 'Untitled');
+    t.title = t.textContent;
+    const meta = document.createElement('div');
+    meta.className = 'trash-meta';
+    meta.textContent = `${e.kind === 'folders' ? `${e.folders ? e.folders.length : 0} folder${e.folders && e.folders.length === 1 ? '' : 's'} · ` : ''}${nn} note${nn === 1 ? '' : 's'} · ${kbS} KB${words ? ` · ${words} words` : ''}${folders} · deleted ${trashAge(e)} · ${trashLeft(e)}`;
+    const btns = document.createElement('span');
+    btns.className = 'trash-btns';
+    const rs = document.createElement('button');
+    rs.type = 'button';
+    rs.className = 'btn small';
+    rs.textContent = 'Restore';
+    rs.addEventListener('click', async () => { await restoreTrashEntry(e.id); renderTrashModal(); });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn small danger';
+    del.textContent = 'Delete forever';
+    del.addEventListener('click', async () => { await deleteTrashEntryForever(e.id); renderTrashModal(); });
+    btns.appendChild(rs);
+    btns.appendChild(del);
+    row.appendChild(t);
+    row.appendChild(meta);
+    row.appendChild(btns);
+    box.appendChild(row);
+  }
+}
+function renderTrashModal() {
+  const box = $('trashList');
+  if (!box) return;
+  buildTrashRows(box);
+}
+function openTrashModal() {
+  try { closeModals(); } catch (e) { /* start clean */ }
+  $('modalBack').classList.remove('hidden');
+  document.querySelectorAll('#modalBack .modal').forEach((m) => m.classList.add('hidden'));
+  $('trashModal').classList.remove('hidden');
+  renderTrashModal();
 }
 async function reopenAfterRestore(preferId, fallbackId) {
   if (preferId && byId(preferId)) { await openNote(preferId); return; }
@@ -874,6 +945,11 @@ async function applyFolderRename(oldName, newName) {
     const ix = p.folders.indexOf(oldName);
     if (ix >= 0) p.folders[ix] = clean;
   }
+  // Carry the accent, sort and versions with the folder so a rename never bleaches it.
+  try {
+    if (p && p.folderColors && p.folderColors[oldName]) { p.folderColors[clean] = p.folderColors[oldName]; delete p.folderColors[oldName]; }
+    if (p && p.sorts && p.sorts[oldName] !== undefined) { p.sorts[clean] = p.sorts[oldName]; delete p.sorts[oldName]; }
+  } catch (e) { /* decorative */ }
   const oi = folderOrder.indexOf(oldName);
   if (oi >= 0) folderOrder[oi] = clean;
   if (collapsed.has(oldName)) { collapsed.delete(oldName); collapsed.add(clean); }
@@ -947,17 +1023,121 @@ function setFolderSortMode(f, mode) {
 }
 function sortNotesForDisplay(f, list) {
   const mode = folderSortMode(f);
-  const arr = list.slice();
-  if (mode === 'az') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' }) || (b.updatedAt || 0) - (a.updatedAt || 0));
-  else if (mode === 'recent') arr.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  else arr.sort(byOrder);
-  return arr;
+  const sortOne = (arr) => {
+    if (mode === 'az') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' }) || (b.updatedAt || 0) - (a.updatedAt || 0));
+    else if (mode === 'recent') arr.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    else arr.sort(byOrder);
+  };
+  // Pins float above everything else in the same folder, in both manual and sorted views.
+  const pinned = list.filter((n) => !!n.pinned);
+  const rest = list.filter((n) => !n.pinned);
+  sortOne(pinned);
+  sortOne(rest);
+  return pinned.concat(rest);
 }
 const SORT_MODES = [
   ['manual', 'Manual order'],
   ['az', 'A – Z'],
   ['recent', 'Recently edited']
 ];
+
+// ---------- pins: pinned notes float above the rest in every folder ----------
+function togglePin(id) {
+  const n = byId(id);
+  if (!n) return;
+  n.pinned = !n.pinned;
+  n.updatedAt = Date.now();
+  persist();
+  renderTree();
+  flashNote(n.pinned ? 'Pinned to the top' : 'Unpinned', true);
+}
+
+// ---------- folder colours: one accent per folder, stored on the project ----------
+const FOLDER_PALETTE = {
+  theme: ['#b8b0a1', '#8fa9c4', '#9ab08f', '#c08f8f', '#a58fc4', '#c4a55f', '#6fb3b3', '#9a9a9a'],
+  bright: ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#9b59b6', '#ec87bf', '#ff6b6b', '#ffa502', '#7bed9f', '#70a1ff'],
+  pastel: ['#ffcdd2', '#f8bbd0', '#e1bee7', '#d1c4e9', '#c5cae9', '#bbdefb', '#b3e5fc', '#b2dfdb', '#c8e6c9', '#dcedc8', '#fff9c4', '#ffe0b2'],
+  gray: ['#2b2b2b', '#4a4a4a', '#6e6e6a', '#94948f', '#c9c9c9', '#f0ebe0']
+};
+function folderColorsOf() {
+  const p = activeProject();
+  if (!p) return {};
+  if (!p.folderColors || typeof p.folderColors !== 'object') p.folderColors = {};
+  return p.folderColors;
+}
+function folderColor(f) {
+  try { return folderColorsOf()[f] || null; } catch (e) { return null; }
+}
+function setFolderColor(f, color) {
+  const p = activeProject();
+  if (!p) return;
+  if (!p.folderColors || typeof p.folderColors !== 'object') p.folderColors = {};
+  if (color) p.folderColors[f] = color;
+  else delete p.folderColors[f];
+  persist();
+  renderTree();
+}
+
+// ---------- version history: auto snapshots per note, kept on the project ----------
+const VERSION_CAP = 30;
+const VERSION_MIN_GAP = 10 * 60 * 1000;
+function versionsOf(noteId) {
+  try {
+    const p = activeProject();
+    if (!p) return [];
+    if (!p.versions || typeof p.versions !== 'object') p.versions = {};
+    const list = p.versions[noteId];
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+}
+function snapshotNote(id, force) {
+  try {
+    const n = byId(id);
+    if (!n) return false;
+    const p = activeProject();
+    if (!p) return false;
+    if (!p.versions || typeof p.versions !== 'object') p.versions = {};
+    const list = Array.isArray(p.versions[id]) ? p.versions[id] : (p.versions[id] = []);
+    const html = String(n.html || '');
+    const last = list[0];
+    if (last && last.html === html && !force) return false;
+    if (last && !force && (Date.now() - (last.at || 0)) < VERSION_MIN_GAP) return false;
+    let words = 0;
+    try {
+      const d = document.createElement('div');
+      d.innerHTML = html;
+      words = countWordsText(d.textContent || '');
+    } catch (e) { words = 0; }
+    list.unshift({ at: Date.now(), title: n.title || 'Untitled', html, words });
+    while (list.length > VERSION_CAP) list.pop();
+    // No persist() here: persist() calls us, so saving is the caller's job.
+    return true;
+  } catch (e) { return false; }
+}
+async function restoreVersion(noteId, idx) {
+  try {
+    const list = versionsOf(noteId);
+    const v = list[idx];
+    if (!v) return;
+    const n = byId(noteId);
+    if (!n) { flashNote('That note is gone', true); return; }
+    const ok = await confirmDialog({
+      title: 'Restore this version?',
+      body: `"${(v.title || 'Untitled').slice(0, 60)}" from ${new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} replaces what is there now. The current text is saved as a new version first, so nothing is lost.`,
+      ok: 'Restore'
+    });
+    if (!ok) return;
+    snapshotNote(noteId, true);
+    n.html = v.html;
+    n.title = v.title || n.title;
+    n.updatedAt = Date.now();
+    await persist();
+    if (noteId === activeId) await openNote(noteId);
+    else renderTree();
+    try { renderSettingsContent(); } catch (e) { /* settings closed */ }
+    flashNote('Version restored — current text kept as newest version', true);
+  } catch (e) { flashNote('Could not restore that version', true); }
+}
 
 function noteMenu(n) {
   const multi = selection.kind === 'notes' && selection.ids.length > 1 && selection.ids.includes(n.id);
@@ -967,6 +1147,7 @@ function noteMenu(n) {
   }
   const items = [];
   if (n.id !== activeId) items.push({ label: 'Open', action: () => openNote(n.id) });
+  items.push({ label: n.pinned ? 'Unpin from top' : 'Pin to top', action: () => togglePin(n.id) });
   items.push({ label: 'Copy room code', action: async () => {
     const p = activeProject();
     const code = (p && p.room) || '';
@@ -993,6 +1174,7 @@ function folderMenu(f) {
   }
   const nk = countInside([f]);
   const cur = folderSortMode(f);
+  const fc = folderColor(f);
   return [
     { label: 'New note here', action: () => { collapsed.delete(f); createNote(f, false); } },
     { label: 'Rename', action: () => { renamingFolder = f; renderTree(); } },
@@ -1002,6 +1184,7 @@ function folderMenu(f) {
         action: () => setFolderSortMode(f, v)
       }))
     },
+    { label: (fc ? 'Color ● ' + fc : 'Color…'), action: (x, y) => openFolderColorPicker(f, x, y) },
     { label: collapsed.has(f) ? 'Expand' : 'Collapse', action: () => {
       if (collapsed.has(f)) collapsed.delete(f); else collapsed.add(f);
       persist();
@@ -1010,6 +1193,100 @@ function folderMenu(f) {
     { sep: true },
     { label: `Delete folder (${nk} note${nk === 1 ? '' : 's'} inside)`, danger: true, action: () => removeFolders([f]) }
   ];
+}
+
+// Big, detailed folder colour studio: themed rows + custom hex + live preview.
+// Same right-click home as Sort, but a full panel instead of a submenu.
+let colorStudioEl = null;
+function closeFolderColorPicker() {
+  try { if (colorStudioEl && colorStudioEl.parentNode) colorStudioEl.parentNode.removeChild(colorStudioEl); } catch (e) {}
+  colorStudioEl = null;
+  try { document.removeEventListener('mousedown', colorStudioOutside, true); } catch (e) {}
+  try { document.removeEventListener('keydown', colorStudioEsc, true); } catch (e) {}
+}
+function colorStudioOutside(e) {
+  if (colorStudioEl && !colorStudioEl.contains(e.target)) closeFolderColorPicker();
+}
+function colorStudioEsc(e) {
+  if (e.key === 'Escape') { e.stopPropagation(); closeFolderColorPicker(); }
+}
+function openFolderColorPicker(f, x, y) {
+  closeFolderColorPicker();
+  hideMenu();
+  const cur = folderColor(f);
+  const studio = document.createElement('div');
+  studio.className = 'color-studio';
+  studio.innerHTML =
+    `<div class="cs-head"><span class="cs-title">Folder colour — ${esc(f)}</span><button class="tool cs-x" title="Close">×</button></div>` +
+    `<div class="cs-preview"><span class="cs-dot"></span><span class="cs-hex">No colour</span><span class="cs-sub">shows as a dot + tint in the sidebar</span></div>` +
+    `<div class="cs-sec">Theme</div><div class="cs-grid" data-group="theme"></div>` +
+    `<div class="cs-sec">Bright</div><div class="cs-grid" data-group="bright"></div>` +
+    `<div class="cs-sec">Pastel</div><div class="cs-grid" data-group="pastel"></div>` +
+    `<div class="cs-sec">Gray</div><div class="cs-grid" data-group="gray"></div>` +
+    `<div class="cs-sec">Custom</div>` +
+    `<div class="cs-custom"><input type="color" class="cs-native" value="${esc(/^#[0-9a-fA-F]{6}$/.test(cur || '') ? cur : '#8fa9c4')}" title="Pick any colour" />` +
+    `<input type="text" class="cs-hexin" maxlength="7" spellcheck="false" placeholder="#8fa9c4" value="${esc(cur || '')}" />` +
+    `<button class="btn small cs-apply">Apply</button>` +
+    `<button class="btn small cs-clear">No colour</button></div>` +
+    `<div class="cs-hint">Click a swatch to apply instantly. Custom needs Apply.</div>`;
+  document.body.appendChild(studio);
+  colorStudioEl = studio;
+  const dot = studio.querySelector('.cs-dot');
+  const hexLab = studio.querySelector('.cs-hex');
+  const paintPreview = (c) => {
+    if (c && /^#[0-9a-fA-F]{6}$/.test(c)) { dot.style.background = c; dot.style.display = ''; hexLab.textContent = c; }
+    else { dot.style.display = 'none'; hexLab.textContent = 'No colour'; }
+  };
+  paintPreview(cur);
+  for (const g of ['theme', 'bright', 'pastel', 'gray']) {
+    const grid = studio.querySelector(`.cs-grid[data-group="${g}"]`);
+    for (const c of (FOLDER_PALETTE[g] || [])) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cs-swatch' + (cur && cur.toLowerCase() === c.toLowerCase() ? ' sel' : '');
+      b.style.background = c;
+      b.title = c;
+      b.addEventListener('click', () => {
+        setFolderColor(f, c);
+        try {
+          const rec = Array.isArray(settings.folderColorRecent) ? settings.folderColorRecent.slice() : [];
+          const ix = rec.indexOf(c);
+          if (ix >= 0) rec.splice(ix, 1);
+          rec.unshift(c);
+          settings.folderColorRecent = rec.slice(0, 6);
+          persistSettings();
+        } catch (e) { /* recent is best-effort */ }
+        studio.querySelectorAll('.cs-swatch').forEach((s) => s.classList.remove('sel'));
+        b.classList.add('sel');
+        paintPreview(c);
+      });
+      grid.appendChild(b);
+    }
+  }
+  const hexIn = studio.querySelector('.cs-hexin');
+  const native = studio.querySelector('.cs-native');
+  native.addEventListener('input', () => { hexIn.value = native.value; paintPreview(native.value); });
+  studio.querySelector('.cs-apply').addEventListener('click', () => {
+    let v = (hexIn.value || '').trim();
+    if (!v.startsWith('#')) v = '#' + v;
+    if (!/^#[0-9a-fA-F]{6}$/.test(v)) { flashNote('Use a 6-digit hex like #8fa9c4', true); hexIn.focus(); return; }
+    setFolderColor(f, v.toLowerCase());
+    paintPreview(v.toLowerCase());
+    studio.querySelectorAll('.cs-swatch').forEach((s) => s.classList.toggle('sel', s.title.toLowerCase() === v.toLowerCase()));
+  });
+  studio.querySelector('.cs-clear').addEventListener('click', () => {
+    setFolderColor(f, null);
+    paintPreview(null);
+    studio.querySelectorAll('.cs-swatch').forEach((s) => s.classList.remove('sel'));
+  });
+  studio.querySelector('.cs-x').addEventListener('click', closeFolderColorPicker);
+  const w = 340, h = 430;
+  studio.style.left = Math.max(8, Math.min((x == null ? window.innerWidth / 2 : x), window.innerWidth - w - 8)) + 'px';
+  studio.style.top = Math.max(8, Math.min((y == null ? 200 : y), window.innerHeight - h - 8)) + 'px';
+  setTimeout(() => {
+    document.addEventListener('mousedown', colorStudioOutside, true);
+    document.addEventListener('keydown', colorStudioEsc, true);
+  }, 0);
 }
 
 function tabMenu(id) {
@@ -1176,11 +1453,32 @@ function moveFolder(dragF, targetF, pos) {
 }
 function noteRowEl(n) {
   const b = document.createElement('div');
-  b.className = 'note-item' + (n.id === activeId ? ' active' : '') + (isSelected('notes', n.id) ? ' selected' : '');
+  b.className = 'note-item' + (n.id === activeId ? ' active' : '') + (isSelected('notes', n.id) ? ' selected' : '') + (n.pinned ? ' pinned' : '');
   b.draggable = true;
   b.dataset.noteId = n.id;
-  b.innerHTML =
-    `<div class="t">${DOC_ICON}<span class="tt">${esc(n.title || 'Untitled')}</span>${rowPeersHtml([n.id])}</div>`;
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'pin' + (n.pinned ? ' on' : '');
+  pinBtn.title = n.pinned ? 'Unpin from top' : 'Pin to top';
+  pinBtn.innerHTML = ICON_PIN;
+  pinBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePin(n.id); });
+  pinBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+  pinBtn.addEventListener('dblclick', (e) => e.stopPropagation());
+  const t = document.createElement('div');
+  t.className = 't';
+  t.appendChild(pinBtn);
+  const ic = document.createElement('span');
+  ic.className = 'doc-ic';
+  ic.innerHTML = DOC_ICON;
+  t.appendChild(ic);
+  const tt = document.createElement('span');
+  tt.className = 'tt';
+  tt.textContent = n.title || 'Untitled';
+  t.appendChild(tt);
+  const peers = document.createElement('span');
+  peers.innerHTML = rowPeersHtml([n.id]);
+  if (peers.firstChild) t.appendChild(peers.firstChild);
+  b.appendChild(t);
   b.addEventListener('click', (e) => {
     if (e.ctrlKey || e.metaKey) { toggleSelect('notes', n.id); return; }
     if (e.shiftKey) { rangeSelect('notes', n.id); return; }
@@ -1255,8 +1553,12 @@ function folderHeadEl(f, total, isCollapsed) {
   }
   head.innerHTML =
     `<span class="caret">${isCollapsed ? '▸' : '▾'}</span>` +
+    (folderColor(f) ? `<span class="fcolor" style="background:${esc(folderColor(f))}"></span>` : '') +
     `<span>${esc(f)}</span>${rowPeersHtml(kids)}<span class="count">${total}</span>` +
     `<button class="add" title="New note in ${esc(f)}">+</button>`;
+  if (folderColor(f)) {
+    try { head.style.setProperty('--fcolor', folderColor(f)); head.classList.add('tinted'); } catch (e) { /* decorative */ }
+  }
   head.addEventListener('click', (e) => {
     if (e.target.classList.contains('add')) return;
     if (e.ctrlKey || e.metaKey) { toggleSelect('folders', f); return; }
@@ -3296,7 +3598,7 @@ async function switchProject(id) {
 }
 
 function defaultProject(name) {
-  return { id: uid(), name: name || 'My Notes', dir: null, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], folderOrder: [], room: genCode(), roomKey: genSecret(), hostId: (typeof settings !== 'undefined' && settings.deviceId) || null };
+  return { id: uid(), name: name || 'My Notes', dir: null, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], folderOrder: [], sorts: {}, folderColors: {}, versions: {}, trash: [], room: genCode(), roomKey: genSecret(), hostId: (typeof settings !== 'undefined' && settings.deviceId) || null };
 }
 
 async function deleteProject(id) {
@@ -3424,7 +3726,7 @@ async function createProject() {
       return;
     }
   }
-  const proj = { id: uid(), name, dir: projPath, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], room: genCode(), roomKey: genSecret(), hostId: settings.deviceId || null };
+  const proj = { id: uid(), name, dir: projPath, kind: 'friends', leaderboard: true, lbSelf: {}, notes: [], tabs: [], collapsed: [], folderOrder: [], sorts: {}, folderColors: {}, versions: {}, trash: [], room: genCode(), roomKey: genSecret(), hostId: settings.deviceId || null };
   projects.push(proj);
   await saveProjects(projects);
   // A fresh project starts with a fresh history: Ctrl+Z here must never
@@ -3809,6 +4111,7 @@ async function openNote(id) {
   const startHtml = (frag.length === 0 && note.html) ? note.html : undefined;
   editor = makeEditor(frag, startHtml);
   try { if (session) session.attachUndo(frag); } catch (e) { /* undo is best-effort */ }
+  try { attachSlashListener(); } catch (e) { /* slash is optional */ }
   try { lastWords = editor.storage.characterCount.words(); } catch (e) { lastWords = 0; }
   pendingPastedWords = 0;
   // Opening is not editing: no clock starts until the first keystroke here.
@@ -4017,6 +4320,63 @@ function runCmd(cmd, btnEl) {
   renderToolbarState();
 }
 
+// Slash menu: type "/" for blocks. Off by default? No — on, with a Settings → Editor toggle.
+const SLASH_ITEMS = [
+  { label: 'Heading 1', hint: 'Big section', cmd: 'h1' },
+  { label: 'Heading 2', hint: 'Medium section', cmd: 'h2' },
+  { label: 'Heading 3', hint: 'Small section', cmd: 'h3' },
+  { label: 'Normal text', hint: 'Plain paragraph', cmd: 'para' },
+  { label: 'Bulleted list', hint: 'Dot points', cmd: 'bullet' },
+  { label: 'Numbered list', hint: '1. 2. 3.', cmd: 'ordered' },
+  { label: 'Checklist', hint: 'Tick boxes', cmd: 'task' },
+  { label: 'Quote', hint: 'Quoted block', cmd: 'quote' },
+  { label: 'Code block', hint: 'Monospace', cmd: 'code' }
+];
+function slashEnabled() {
+  try { return (settings.editor && settings.editor.slashMenu) !== false; } catch (e) { return true; }
+}
+function deleteSlashTrigger() {
+  try {
+    if (!editor) return;
+    const { state } = editor;
+    const pos = state.selection.$cursor ? state.selection.$cursor.pos : state.selection.from;
+    const before = state.doc.textBetween(Math.max(0, pos - 1), pos, '');
+    if (before === '/') editor.chain().focus().deleteRange({ from: pos - 1, to: pos }).run();
+  } catch (e) { /* slash char stays — harmless */ }
+}
+function openSlashMenu() {
+  if (!editor) return;
+  let x = window.innerWidth / 2 - 110, y = 220;
+  try {
+    const { from } = editor.state.selection;
+    const coords = editor.view.coordsAtPos(from);
+    x = coords.left;
+    y = coords.bottom + 6;
+  } catch (e) { /* centered fallback */ }
+  showMenu(x, y, [
+    { header: 'Type to insert — Esc to dismiss' },
+    ...SLASH_ITEMS.map((s) => ({
+      label: `${s.label}  ·  ${s.hint}`,
+      action: () => { deleteSlashTrigger(); runCmd(s.cmd); }
+    }))
+  ]);
+}
+function attachSlashListener() {
+  try {
+    const dom = editor && editor.view && editor.view.dom;
+    if (!dom || dom._slashWired) return;
+    dom._slashWired = true;
+    dom.addEventListener('keydown', (e) => {
+      if (e.key !== '/' || !slashEnabled()) return;
+      try {
+        const inCode = editor.isActive('codeBlock');
+        if (inCode) return;
+      } catch (err) { /* assume prose */ }
+      setTimeout(() => { try { openSlashMenu(); } catch (err) { /* menu is optional */ } }, 0);
+    });
+  } catch (e) { /* slash is optional */ }
+}
+
 async function createNote(folder, silent) {
   const f = folder ? cleanFolder(folder) : null;
   const clean = f || null; // null = ungrouped, shown at the top level
@@ -4130,12 +4490,16 @@ const ICON_ACTIVITY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const ICON_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
 const ICON_STAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3z"/><line x1="12" y1="16" x2="12" y2="21"/></svg>';
+const ICON_FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const ICON_HISTORY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13a9 9 0 1 0 .5-5L3 8"/><polyline points="12 7 12 12 15 15"/></svg>';
 
 const ICON_CODE = '<svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" font-family="ui-monospace, Consolas, monospace">&lt;/&gt;</text></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
 const ICON_BOX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><polyline points="1 3 1 8 23 8 23 3"/><line x1="10" y1="12" x2="14" y2="12"/></svg>';
 const SETTING_SECTIONS = [
   { id: 'recommended', title: 'Recommended', icon: ICON_STAR },
+  { id: 'project', title: 'This project', icon: ICON_FOLDER },
   { id: 'general', title: 'General', icon: ICON_SLIDERS },
   { id: 'trash', title: 'Trash', icon: ICON_TRASH },
   { id: 'backup', title: 'Backup', icon: ICON_BOX },
@@ -4861,6 +5225,143 @@ async function stageAndRelaunchUpdate(fileName, buf) {
 
 const SETTING_DEFS = [
   {
+    id: 'projectInfo', section: 'project', title: 'This project', icon: ICON_FOLDER,
+    desc: 'What is in this project right now, and a shortcut to its trash.',
+    keywords: 'project this notes folders counts trash info switch rename',
+    control(host) {
+      const p = activeProject();
+      const wrap = document.createElement('div');
+      wrap.className = 'proj-wrap';
+      const names = new Set([...notes.map((n) => folderOf(n)).filter(Boolean), ...((p && Array.isArray(p.folders)) ? p.folders : [])]);
+      const pinned = notes.filter((n) => n.pinned).length;
+      const tcount = trashOf().length;
+      const info = document.createElement('div');
+      info.className = 'set-status';
+      info.textContent = p
+        ? `${p.name || 'Project'} · ${notes.length} note${notes.length === 1 ? '' : 's'} · ${names.size} folder${names.size === 1 ? '' : 's'}${pinned ? ` · ${pinned} pinned` : ''} · ${tcount} in trash`
+        : 'No project open';
+      const row = document.createElement('div');
+      row.className = 'proj-btns';
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'btn small';
+      sw.textContent = 'Switch project…';
+      sw.addEventListener('click', () => { openModal('projects'); });
+      const tr = document.createElement('button');
+      tr.type = 'button';
+      tr.className = 'btn small';
+      tr.textContent = 'Open Trash…';
+      tr.addEventListener('click', () => { openTrashModal(); });
+      row.appendChild(sw);
+      row.appendChild(tr);
+      wrap.appendChild(info);
+      wrap.appendChild(row);
+      host.appendChild(wrap);
+    }
+  },
+  {
+    id: 'history', section: 'project', title: 'Version history', icon: ICON_HISTORY,
+    desc: 'Automatic snapshots of each note. Restore brings one back; the current text is kept as a new version first.',
+    keywords: 'history versions snapshots restore previous backup time machine note versions',
+    control(host) {
+      const wrap = document.createElement('div');
+      wrap.className = 'hist-wrap';
+      const top = document.createElement('div');
+      top.className = 'hist-top';
+      const sel = document.createElement('select');
+      sel.className = 'hist-sel';
+      sel.setAttribute('aria-label', 'Note for version history');
+      const all = notes.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (all.length === 0) {
+        const em = document.createElement('span');
+        em.className = 'set-status';
+        em.textContent = 'No notes yet — versions appear after you write.';
+        wrap.appendChild(em);
+        host.appendChild(wrap);
+        return;
+      }
+      for (const n of all) {
+        const o = document.createElement('option');
+        o.value = n.id;
+        o.textContent = (n.pinned ? '📌 ' : '') + (folderOf(n) ? folderOf(n) + ' / ' : '') + (n.title || 'Untitled');
+        if (n.id === activeId) o.selected = true;
+        sel.appendChild(o);
+      }
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn small';
+      saveBtn.textContent = 'Save version now';
+      top.appendChild(sel);
+      top.appendChild(saveBtn);
+      wrap.appendChild(top);
+      const list = document.createElement('div');
+      list.className = 'hist-list';
+      wrap.appendChild(list);
+      const paint = () => {
+        list.innerHTML = '';
+        const vers = versionsOf(sel.value);
+        if (vers.length === 0) {
+          const em = document.createElement('div');
+          em.className = 'set-status';
+          em.textContent = 'No versions yet for this note. Edit, switch notes, or press Save version now.';
+          list.appendChild(em);
+          return;
+        }
+        vers.forEach((v, i) => {
+          const row = document.createElement('div');
+          row.className = 'hist-row';
+          const when = new Date(v.at || Date.now()).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+          const t = document.createElement('div');
+          t.className = 'hist-title';
+          t.textContent = (i === 0 ? '● ' : '○ ') + (v.title || 'Untitled');
+          t.title = t.textContent;
+          const meta = document.createElement('div');
+          meta.className = 'hist-meta';
+          meta.textContent = `${when}${v.words ? ` · ${v.words} words` : ''}${i === 0 ? ' · newest' : ''}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn small';
+          btn.textContent = 'Restore';
+          btn.addEventListener('click', async () => { await restoreVersion(sel.value, i); });
+          row.appendChild(t);
+          row.appendChild(meta);
+          row.appendChild(btn);
+          list.appendChild(row);
+        });
+      };
+      sel.addEventListener('change', paint);
+      saveBtn.addEventListener('click', async () => {
+        if (snapshotNote(sel.value, true)) { flashNote('Version saved', true); paint(); }
+        else flashNote('Nothing new to save — edit first', true);
+      });
+      paint();
+      host.appendChild(wrap);
+    }
+  },
+  {
+    id: 'trashOpen', section: 'project', title: 'Trash', icon: ICON_TRASH,
+    desc: 'Deleted notes and folders wait here 30 days. Opens in its own window with full details per line.',
+    keywords: 'trash open deleted restore window bin recycle',
+    control(host) {
+      const wrap = document.createElement('span');
+      wrap.style.display = 'flex';
+      wrap.style.alignItems = 'center';
+      wrap.style.gap = '8px';
+      const info = document.createElement('span');
+      info.className = 'set-status';
+      const n = trashOf().length;
+      info.textContent = n === 0 ? 'Trash is empty' : `${n} item${n === 1 ? '' : 's'} waiting`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn small';
+      btn.textContent = 'Open Trash…';
+      btn.addEventListener('click', () => { openTrashModal(); });
+      wrap.appendChild(info);
+      wrap.appendChild(btn);
+      host.appendChild(wrap);
+    }
+  },
+  {
     id: 'tour', section: 'recommended', title: 'Replay tutorial', icon: ICON_PLAY,
     desc: 'Run the interactive first-run tour again: notes, folders, sync, guided by the ghost cursor.',
     keywords: 'tutorial tour guide help replay walkthrough onboarding ghost cursor recommended',
@@ -5356,6 +5857,17 @@ const SETTING_DEFS = [
     }
   },
   {
+    id: 'slashMenu', section: 'editor', title: 'Slash commands',
+    desc: 'Type / in a note for headings, lists, quote and code. Off hides the menu.',
+    keywords: 'slash commands menu type blocks insert heading list quote code',
+    control(host) {
+      host.appendChild(switchControl(slashEnabled(), (v) => {
+        settings.editor.slashMenu = v;
+        persistSettings();
+      }));
+    }
+  },
+  {
     id: 'tabWidth', section: 'code', title: 'Tab width',
     desc: 'Spaces inserted by Tab inside code blocks.',
     keywords: 'tab indent spaces code width',
@@ -5448,6 +5960,34 @@ const SETTING_DEFS = [
         box.appendChild(b);
       }
       host.appendChild(box);
+    }
+  },
+  {
+    id: 'theme', section: 'appearance', title: 'Theme',
+    desc: 'Dark is the default. Light is a paper-white reading theme.',
+    keywords: 'theme dark light appearance mode white paper',
+    control(host) {
+      host.appendChild(segControl(
+        [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }],
+        (settings.appearance && settings.appearance.theme) || 'dark',
+        (v) => {
+          settings.appearance.theme = v;
+          persistSettings();
+          applyAppearance();
+        }
+      ));
+    }
+  },
+  {
+    id: 'zoom', section: 'appearance', title: 'Zoom',
+    desc: 'Bigger or smaller app chrome. Ctrl+= / Ctrl+- works too, Ctrl+0 resets.',
+    keywords: 'zoom scale size bigger smaller app interface ui accessibility',
+    control(host) {
+      host.appendChild(rangeControl(80, 130, Number((settings.appearance && settings.appearance.zoom) || 100), '%', (v) => {
+        settings.appearance.zoom = v;
+        persistSettings();
+        applyAppearance();
+      }));
     }
   },
   {
@@ -5687,12 +6227,19 @@ function applyAppearance() {
     const pw = settings.appearance.pageWidth || 'comfortable';
     paper.style.maxWidth = pw === 'narrow' ? '720px' : pw === 'full' ? 'none' : '960px';
   }
+  // Light theme flips the variable set via a data attribute; zoom scales the whole app.
+  try {
+    const th = (settings.appearance && settings.appearance.theme) || 'dark';
+    document.documentElement.dataset.theme = th === 'light' ? 'light' : 'dark';
+    const z = Number((settings.appearance && settings.appearance.zoom) || 100);
+    document.body.style.zoom = (z >= 70 && z <= 150 ? z : 100) + '%';
+  } catch (e) { /* appearance is decorative */ }
 }
 
 // ---------- modals / profile / settings ----------
 function openModal(which) {
   try {
-    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal' };
+    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal', trash: 'trashModal' };
     const el = map[which] ? $(map[which]) : null;
     if (!el) return; // unknown modal: never leave a naked backdrop behind
     $('modalBack').classList.remove('hidden');
@@ -5964,6 +6511,8 @@ async function boot() {
     if (!p.lbSelf || typeof p.lbSelf !== 'object') p.lbSelf = {};
     if (!Array.isArray(p.folderOrder)) p.folderOrder = [];
     if (!p.sorts || typeof p.sorts !== 'object') p.sorts = {};
+    if (!p.folderColors || typeof p.folderColors !== 'object') p.folderColors = {};
+    if (!p.versions || typeof p.versions !== 'object') p.versions = {};
     if (!Array.isArray(p.trash)) p.trash = [];
     else {
       // Auto-expire: anything older than 30 days is gone for good.
@@ -6021,8 +6570,11 @@ async function boot() {
   await saveProjects(projects);
   await saveActiveProjectId(activeProjectId);
 
-  settings.editor = Object.assign({ fontSize: 15, spellcheck: true, showCursors: true }, settings.editor);
-  settings.appearance = Object.assign({ pageWidth: 'comfortable', accent: '#b8b0a1' }, settings.appearance);
+  settings.editor = Object.assign({ fontSize: 15, spellcheck: true, showCursors: true, slashMenu: true }, settings.editor);
+  settings.appearance = Object.assign({ pageWidth: 'comfortable', accent: '#b8b0a1', theme: 'dark', zoom: 100 }, settings.appearance);
+  if (!['dark', 'light'].includes(settings.appearance.theme)) settings.appearance.theme = 'dark';
+  if (!Number.isFinite(Number(settings.appearance.zoom))) settings.appearance.zoom = 100;
+  settings.appearance.zoom = Math.max(70, Math.min(150, Math.round(Number(settings.appearance.zoom) || 100)));
   settings.code = Object.assign({ warn: true, warnLines: 10, defaultLang: null, wrap: false, tabWidth: 2, diagnostics: true, advanced: false, maxLine: 120 }, settings.code);
   settings.fun = Object.assign({ taskbarPop: false }, settings.fun);
   settings.presence = Object.assign({ showNote: true, peerAlerts: true }, settings.presence);
@@ -6153,6 +6705,17 @@ async function boot() {
       }
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); persist(); }
+    // Zoom lives here so it works from anywhere: Ctrl+= / Ctrl+- step, Ctrl+0 resets.
+    if ((e.ctrlKey || e.metaKey) && ['=', '+', '-', '_', '0'].includes(e.key)) {
+      const t = e.target;
+      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+      if (!typing) {
+        const cur = Number((settings.appearance && settings.appearance.zoom) || 100);
+        if (e.key === '0') { e.preventDefault(); settings.appearance.zoom = 100; persistSettings(); applyAppearance(); try { renderSettingsContent(); } catch (err) {} }
+        else if (e.key === '=' || e.key === '+') { e.preventDefault(); settings.appearance.zoom = Math.min(150, cur + 5); persistSettings(); applyAppearance(); try { renderSettingsContent(); } catch (err) {} }
+        else if (e.key === '-' || e.key === '_') { e.preventDefault(); settings.appearance.zoom = Math.max(70, cur - 5); persistSettings(); applyAppearance(); try { renderSettingsContent(); } catch (err) {} }
+      }
+    }
     // App-level undo/redo for files + folders. Skipped inside text fields
     // and the editor so native/TipTap undo keeps working there.
     if ((e.ctrlKey || e.metaKey)) {
