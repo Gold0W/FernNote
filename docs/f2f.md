@@ -81,8 +81,16 @@ for example **relay offline — start it: node f2f/relay.cjs**.
    share `ws://<that-Tailscale-IP>:4444`). Same-LAN works the same way with
    the host's LAN IP. Internet without a VPN needs a VPS + Caddy/Nginx for
    `wss://`.
-2. Both sides paste the SAME address in Settings → Connection → Relay
-   address, press Test (must say "relay online"), and reconnect.
+2. On the host: Settings → Connection → Relay address → **Auto**. It scans
+   your machine plus the local network, picks the fastest shareable
+   address, and fills the box (empty = this PC only, which friends can
+   never reach). If it says the relay ignores the LAN, restart it as
+   `node f2f/relay.cjs 4444 0.0.0.0` and press Auto again.
+3. Copy invite → Join exactly like the two-window flow above. The invite
+   carries the relay address (`code.secret @ ws://host:port`), so joining
+   sets it on the friend's side automatically — no typing needed. If the
+   friend joined with an older invite, they paste the same address by hand,
+   press Test (must say "relay online"), and reconnect.
 3. Copy invite → Join exactly like the two-window flow above.
 4. If either side shows "relay offline", sync cannot start — the relay is
    the meeting point, there is no public fallback anymore.

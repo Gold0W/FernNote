@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.8 — Relay Auto that actually finds friends
+- Auto now prefers the fastest shareable address (so the box really fills in), probes each candidate twice, and sweeps your LAN for a friend's relay
+- It tells you when the relay only answers on this PC and gives the exact restart command (node f2f/relay.cjs 4444 0.0.0.0)
+- Invites carry the relay address (@ ws://host:port) — joining adopts it, so both sides match with no typing
+
 ## 1.3.7 — lighter notebook lines
 - The book's ruled lines are a lighter wash now — same notebook feel, easier on the text
 

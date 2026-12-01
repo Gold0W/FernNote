@@ -2327,8 +2327,19 @@ function confirmRoomCode() {
 async function joinRoom(raw) {
   const p = activeProject();
   if (!p) return false;
-  const text = String(raw || '').trim();
+  let text = String(raw || '').trim();
   if (!text) { flashNote('Paste a room invite first'); return false; }
+  // Invites may carry the host relay: "code.secret @ ws://host:port".
+  // Adopt it so both sides share one reachable relay without typing it.
+  let hintedRelay = null;
+  try {
+    const hm = text.match(/@\s*(wss?:\/\/[^\s]+|https?:\/\/[^\s]+)/i) || text.match(/relay\s*[:=]\s*(wss?:\/\/[^\s]+)/i);
+    if (hm) {
+      const n = normalizeRelayUrl(hm[1].replace(/[.,;:!?)\]]+$/, ''));
+      if (n && isShareableRelayUrl(n)) hintedRelay = n;
+      text = text.replace(hm[0], ' ');
+    }
+  } catch (e) { /* invite without relay hint */ }
   // Invites carry the password: <code>.<secret>. The secret is case-sensitive,
   // so it is extracted before the code is normalized.
   let code = text;
@@ -2354,6 +2365,17 @@ async function joinRoom(raw) {
   p.room = code;
   p.roomKey = secret; // null = unprotected room
   p.hostId = null; // unknown host until someone in-room claims it
+  if (hintedRelay) {
+    try {
+      const cur = normalizeRelayUrl(settings && settings.relayUrl);
+      if (cur !== hintedRelay) {
+        settings.relayUrl = hintedRelay;
+        settings.lastRelayOk = hintedRelay;
+        try { await persistSettings(); } catch (e) { /* relay hint is best-effort */ }
+        flashNote('Relay set from invite: ' + hintedRelay, true);
+      }
+    } catch (e) { /* relay hint is best-effort */ }
+  }
   try {
     await persist();
   } catch (e) {
@@ -5095,9 +5117,16 @@ async function copyInvite() {
   const p = activeProject();
   const code = (p && p.room) || '';
   const secret = (p && p.roomKey) || '';
+  // Shareable relay rides along so the friend's Auto has nothing to guess:
+  // "code.secret @ ws://host:port". Old invites without it keep working.
+  let relayHint = '';
+  try {
+    const cur = normalizeRelayUrl(settings && (settings.relayUrl || settings.lastRelayOk));
+    if (cur && !isLocalRelayUrl(cur)) relayHint = ' @ ' + cur;
+  } catch (e) { /* invite without relay hint */ }
   const text = secret
-    ? `Join my FernNote room: ${code}.${secret}`
-    : `Join my FernNote room with code: ${code}`;
+    ? `Join my FernNote room: ${code}.${secret}${relayHint}`
+    : `Join my FernNote room with code: ${code}${relayHint}`;
   try { await navigator.clipboard.writeText(text); return true; }
   catch (e) { prompt('Copy invite:', text); return false; }
 }
@@ -5149,9 +5178,10 @@ async function resetMyStats() {
   await persist();
   flashNote('Your stats for this project start over', true);
 }
-async function checkRelayDetailed(url) {
+async function checkRelayDetailed(url, timeoutMs) {
   const target = url || activeRelayUrl();
   const health = target === F2F_RELAY_URL ? F2F_RELAY_HEALTH : healthFor(target);
+  const budget = Math.max(300, Math.min(8000, timeoutMs || 2500));
   const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   const done = (ok, reason) => {
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -5159,7 +5189,7 @@ async function checkRelayDetailed(url) {
   };
   try {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 2500);
+    const t = setTimeout(() => ctl.abort(), budget);
     let r;
     try {
       r = await fetch(health, { cache: 'no-store', signal: ctl.signal });
@@ -5185,12 +5215,50 @@ async function checkRelay(url) {
     return false;
   }
 }
-async function probeRelayTimed(url) {
+async function probeRelayTimed(url, timeoutMs) {
   try {
-    return await checkRelayDetailed(url);
+    return await checkRelayDetailed(url, timeoutMs);
   } catch (e) {
     return { url, ok: false, reason: 'error', ms: 0 };
   }
+}
+// A relay address friends can actually use: anything normalized that is not
+// this machine's loopback. Localhost always answers fastest, so ranking must
+// prefer shareable first — otherwise Auto always "finds" this PC and the
+// textbox stays empty, which is exactly why it looked broken.
+function isLocalRelayUrl(url) {
+  try {
+    const u = new URL(normalizeRelayUrl(url) || url);
+    const h = (u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    return h === '127.0.0.1' || h === '::1' || h === 'localhost';
+  } catch (e) { return true; }
+}
+function isShareableRelayUrl(url) {
+  const n = normalizeRelayUrl(url);
+  return !!n && !isLocalRelayUrl(n);
+}
+// Probe twice in parallel, keep the fastest success: one slow sample no
+// longer decides the ranking, and the ms shown is the relay's real speed.
+async function probePrecise(url, timeoutMs) {
+  const budget = timeoutMs || 2500;
+  const tries = await Promise.all([checkRelayDetailed(url, budget), checkRelayDetailed(url, budget)]);
+  const ok = tries.filter((r) => r.ok).sort((a, b) => a.ms - b.ms)[0];
+  if (ok) return ok;
+  return tries.slice().sort((a, b) => a.ms - b.ms)[0] || { url, ok: false, reason: 'error', ms: 0 };
+}
+// Bounded parallel map for the subnet sweep: 32 at a time, never 254 at once.
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = new Array(Math.max(1, Math.min(limit, items.length))).fill(0).map(async () => {
+    while (next < items.length) {
+      const i = next++;
+      try { out[i] = await fn(items[i], i); }
+      catch (e) { out[i] = { url: items[i], ok: false, reason: 'error', ms: 0 }; }
+    }
+  });
+  await Promise.all(workers);
+  return out;
 }
 // Best-effort LAN/Tailscale addresses of THIS machine, so Auto can offer a
 // relay address friends can actually reach. Returns [] in browser dev or on
@@ -5247,18 +5315,23 @@ async function localIpCandidates() {
   return ips.slice(0, 8);
 }
 // Probe last-good + localhost + the saved address + this machine's
-// LAN/Tailscale IPs (on the saved port when custom) in parallel; fastest
-// online relay wins. Never throws — returns best: null when nothing answers.
-async function findBestRelay() {
+// LAN/Tailscale IPs precisely (best of two samples), then sweep the local
+// /24 subnet(s) so a FRIEND's relay on the same network is found too.
+// Ranking is shareable-first: the fastest reachable LAN address wins and
+// fills the textbox; localhost only wins when nothing shareable answers.
+// Never throws — returns best: null when nothing answers, plus
+// localhostOnly: true when the relay is bound to 127.0.0.1 (friends can
+// never reach it until it restarts on 0.0.0.0).
+async function findBestRelay(onProgress) {
   const seen = new Set();
   const cands = [];
-  const push = (u) => {
+  const push = (u, kind) => {
     const n = normalizeRelayUrl(u);
-    if (n && !seen.has(n)) { seen.add(n); cands.push(n); }
+    if (n && !seen.has(n)) { seen.add(n); cands.push({ url: n, kind: kind || 'other' }); }
   };
-  try { if (settings && settings.lastRelayOk) push(settings.lastRelayOk); } catch (e) { /* ignore */ }
-  push(F2F_RELAY_URL);
-  try { if (settings && settings.relayUrl) push(settings.relayUrl); } catch (e) { /* ignore */ }
+  try { if (settings && settings.lastRelayOk) push(settings.lastRelayOk, 'last'); } catch (e) { /* ignore */ }
+  push(F2F_RELAY_URL, 'local');
+  try { if (settings && settings.relayUrl) push(settings.relayUrl, 'saved'); } catch (e) { /* ignore */ }
   let lanPort = F2F_RELAY_URL.split(':').pop();
   try {
     const cur = normalizeRelayUrl(settings && settings.relayUrl);
@@ -5267,13 +5340,63 @@ async function findBestRelay() {
       if (m) lanPort = m[1];
     }
   } catch (e) { /* default port */ }
+  let ownIps = [];
   try {
-    const ips = await localIpCandidates();
-    for (const ip of ips) push('ws://' + (/:/.test(ip) && !/^\[/.test(ip) ? '[' + ip + ']' : ip) + ':' + lanPort);
+    ownIps = await localIpCandidates();
+    for (const ip of ownIps) push('ws://' + (/:/.test(ip) && !/^\[/.test(ip) ? '[' + ip + ']' : ip) + ':' + lanPort, 'own');
   } catch (e) { /* discovery is best-effort */ }
-  const results = await Promise.all(cands.map((u) => probeRelayTimed(u)));
-  const online = results.filter((r) => r.ok).sort((a, b) => a.ms - b.ms);
-  return { candidates: cands, results, best: online[0] || null };
+  try { if (onProgress) onProgress('probing ' + cands.length + ' addresses…'); } catch (e) {}
+  // Phase 1: precise probe of the known addresses.
+  const phase1 = await Promise.all(cands.map((c) => probePrecise(c.url).then((r) => ({ ...r, kind: c.kind }))));
+  // Phase 2: sweep this machine's private /24 subnet(s) for a friend's
+  // relay. Only private ranges (home/office LAN); public IPs are never
+  // scanned. Max two subnets to bound the sweep to ~500 probes.
+  const subnetBases = [];
+  for (const ip of ownIps) {
+    const m = String(ip).match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (!m) continue;
+    const a = +m[1], b = +m[2], c = +m[3];
+    const priv = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    if (!priv) continue;
+    const base = a + '.' + b + '.' + c + '.';
+    if (!subnetBases.includes(base)) subnetBases.push(base);
+    if (subnetBases.length >= 2) break;
+  }
+  let scanned = 0;
+  let phase2 = [];
+  if (subnetBases.length) {
+    const targets = [];
+    for (const base of subnetBases) {
+      for (let i = 1; i <= 254; i++) {
+        const url = 'ws://' + base + i + ':' + lanPort;
+        if (!seen.has(url)) { seen.add(url); targets.push(url); }
+      }
+    }
+    try { if (onProgress) onProgress('scanning LAN for a friend\u2019s relay (' + targets.length + ' addresses)…'); } catch (e) {}
+    phase2 = (await mapLimit(targets, 32, (u) => checkRelayDetailed(u, 900))).map((r) => ({ ...r, kind: 'subnet' }));
+    scanned = targets.length;
+  }
+  const results = phase1.concat(phase2);
+  const online = results.filter((r) => r.ok);
+  const shareable = online.filter((r) => isShareableRelayUrl(r.url)).sort((a, b) => a.ms - b.ms);
+  // Re-probe the top shareable candidates precisely so the shown ms is the
+  // relay's real speed, not one lucky fast sample from the sweep.
+  let bestShareable = shareable[0] || null;
+  if (shareable.length > 1) {
+    const top = shareable.slice(0, 3);
+    const refined = await Promise.all(top.map((r) => probePrecise(r.url).then((p) => ({ ...p, kind: r.kind }))));
+    refined.sort((a, b) => a.ms - b.ms);
+    if (refined[0] && refined[0].ok) bestShareable = refined[0];
+    const byUrl = new Map(results.map((r) => [r.url, r]));
+    for (const r of refined) byUrl.set(r.url, r);
+    results.length = 0;
+    for (const r of byUrl.values()) results.push(r);
+  }
+  const bestLocal = online.filter((r) => !isShareableRelayUrl(r.url)).sort((a, b) => a.ms - b.ms)[0] || null;
+  const best = bestShareable || bestLocal || null;
+  const localhostOnly = !!(bestLocal && bestLocal.ok && !bestShareable && ownIps.length > 0);
+  const candidates = cands.map((c) => c.url).concat(phase2.map((r) => r.url));
+  return { candidates, results, best, bestShareable, bestLocal, localhostOnly, scanned };
 }
 async function leaveRoom() {
   if (!session) return;
@@ -6121,7 +6244,7 @@ const SETTING_DEFS = [
   },
   {
     id: 'join', section: 'connection', title: 'Join a room', icon: ICON_JOIN,
-    desc: 'Paste a friend’s invite to sync with their project. Invites carry the room password.',
+    desc: 'Paste a friend’s invite to sync with their project. Invites carry the room password and the relay address.',
     keywords: 'join paste friend code invite sync password',
     control(host) {
       host.appendChild(textButtonRow('170px', "friend's invite", 'Join', (input) => {
@@ -6154,7 +6277,7 @@ const SETTING_DEFS = [
   },
   {
     id: 'relay', section: 'connection', title: 'Relay address', icon: ICON_ACTIVITY,
-    desc: 'Both friends use the same address. Empty = this PC only. Auto finds it.',
+    desc: 'Both friends use the same address. Empty = this PC only. Auto scans your network for the fastest shareable relay and fills it; invites carry it too.',
     keywords: 'relay signaling f2f sync friend remote shared address ws wss server host port auto find best lan tailscale wifi relays',
     control(host) {
       let busy = false;
@@ -6180,7 +6303,7 @@ const SETTING_DEFS = [
       auto.type = 'button';
       auto.className = 'btn small';
       auto.textContent = 'Auto';
-      auto.title = 'Probe this machine for a reachable relay and use the fastest one';
+      auto.title = 'Scan this PC plus your LAN for the fastest shareable relay and fill it in';
       const safeStatus = (t, title) => {
         if (!st.isConnected) return;
         st.textContent = t;
@@ -6246,17 +6369,28 @@ const SETTING_DEFS = [
         const prev = st.textContent;
         safeStatus('searching…');
         try {
-          const found = await findBestRelay();
-          const detail = found.results.map((r) => r.url + ' → ' + (r.ok ? r.ms + 'ms' : r.reason)).join('\n');
-          if (found.best) {
-            settings.lastRelayOk = found.best.url;
-            await applyRelay(found.best.url);
-            safeStatus(found.best.url === F2F_RELAY_URL
-              ? 'best: this PC (' + found.best.ms + 'ms)'
-              : 'best: ' + found.best.url + ' (' + found.best.ms + 'ms)', detail);
-            flashNote(found.best.url === F2F_RELAY_URL
-              ? 'Fastest: this PC (' + found.best.ms + 'ms) — friends need the same address'
-              : 'Using ' + found.best.url + ' — same address on both sides', true);
+          const found = await findBestRelay((p) => safeStatus(p));
+          const online = found.results.filter((r) => r.ok).sort((a, b) => a.ms - b.ms);
+          const shareable = found.results.filter((r) => r.ok && isShareableRelayUrl(r.url)).sort((a, b) => a.ms - b.ms);
+          const detail = 'shareable: ' + (shareable.length ? shareable.map((r) => r.url + ' ' + r.ms + 'ms').join(', ') : 'none')
+            + '\nlocal: ' + (found.bestLocal ? found.bestLocal.url + ' ' + (found.bestLocal.ok ? found.bestLocal.ms + 'ms' : found.bestLocal.reason) : 'no answer')
+            + '\nscanned ' + found.candidates.length + ' addresses (' + found.scanned + ' LAN sweep)'
+            + '\n' + found.results.filter((r) => r.ok).slice(0, 8).map((r) => r.url + ' → ' + r.ms + 'ms').join('\n');
+          if (found.bestShareable) {
+            settings.lastRelayOk = found.bestShareable.url;
+            await applyRelay(found.bestShareable.url);
+            safeStatus('best: ' + found.bestShareable.url + ' (' + found.bestShareable.ms + 'ms, ' + shareable.length + ' shareable)', detail);
+            flashNote('Using ' + found.bestShareable.url + ' (' + found.bestShareable.ms + 'ms) — same address on both sides', true);
+          } else if (found.bestLocal) {
+            settings.lastRelayOk = found.bestLocal.url;
+            await applyRelay(found.bestLocal.url);
+            if (found.localhostOnly) {
+              safeStatus('this PC only — relay ignores the LAN (' + found.bestLocal.ms + 'ms)', detail + '\nFix: restart it as node f2f/relay.cjs 4444 0.0.0.0, leave it running, press Auto again.');
+              flashNote('Relay answers here but not on your network — restart it as node f2f/relay.cjs 4444 0.0.0.0, then Auto again', true);
+            } else {
+              safeStatus('best: this PC (' + found.bestLocal.ms + 'ms) — no shareable relay found', detail);
+              flashNote('Only this PC answers (' + found.bestLocal.ms + 'ms) — friends need the same address', true);
+            }
           } else {
             safeStatus('none found — start relay, then Auto', detail || 'Probed ' + found.candidates.length + ' addresses, none answered. Run: node f2f/relay.cjs 4444 0.0.0.0, leave it running, press Auto again.');
             flashNote('No relay answered — run: node f2f/relay.cjs 4444 0.0.0.0, then Auto again', true);
