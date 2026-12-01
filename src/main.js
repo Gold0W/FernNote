@@ -6935,7 +6935,6 @@ function bookAnimForced() {
 function openBook() {
   openModal('book');
   try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
-  try { $('bookMotionTip').classList.toggle('hidden', !(bookMotionCalm() && !bookAnimForced())); } catch (e) { /* tip is decorative */ }
   try {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');

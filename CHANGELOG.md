@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.9 — quiet book
+- The open spread is just lined paper, the fern, and the two buttons — no more text, no hints underneath, no scrollbar bar
+
 ## 1.3.8 — Relay Auto that actually finds friends
 - Auto now prefers the fastest shareable address (so the box really fills in), probes each candidate twice, and sweeps your LAN for a friend's relay
 - It tells you when the relay only answers on this PC and gives the exact restart command (node f2f/relay.cjs 4444 0.0.0.0)
