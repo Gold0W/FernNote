@@ -6472,6 +6472,21 @@ const SETTING_DEFS = [
     }
   },
   {
+    id: 'bookAnim', section: 'appearance', title: 'Book animation',
+    desc: 'The logo opens a book. Follow Windows skips the swing when the system reduces motion; Always swing plays it anyway.',
+    keywords: 'book logo animation swing cover motion windows reduce always',
+    control(host) {
+      host.appendChild(segControl(
+        [{ value: 'system', label: 'Follow Windows' }, { value: 'always', label: 'Always swing' }],
+        (settings.appearance && settings.appearance.bookAnim) || 'system',
+        (v) => {
+          settings.appearance.bookAnim = v;
+          persistSettings();
+        }
+      ));
+    }
+  },
+  {
     id: 'removeWarn', section: 'code', title: 'Warn before removing',
     desc: 'Right-click → Remove asks first when a code block is this long or longer. Shorter blocks delete immediately.',
     keywords: 'code block remove delete warn warning confirm lines',
@@ -6747,26 +6762,68 @@ function closeModals() {
     $('modalBack').classList.remove('book-blur');
     const b = $('book');
     if (b) b.classList.remove('open');
+    if (bookRaf) { try { cancelAnimationFrame(bookRaf); } catch (e) {} bookRaf = 0; }
+    const c = $('bookCover');
+    if (c) c.style.transform = '';
   } catch (e) { /* book classes are decorative */ }
 }
-// The logo opens a book, not a window: blurred backdrop, staged keyframe
-// opening (closed book fades in and holds a beat, then the cover swings),
-// click-the-blur (or Esc) closes it via the shared modal handlers above.
-// Keyframes — not transitions — so the swing runs every time the modal
-// unhides, with no JS timing to coalesce away.
+// The logo opens a book, not a window: blurred backdrop, a beat with the
+// closed book, then the cover swings right-to-left and stays open.
+// Driven frame-by-frame in JS: declarative motion proved too easy for the
+// browser to coalesce into a jump-cut on freshly shown modals, while an
+// explicit rAF loop sets every intermediate pose itself. "Always swing" in
+// Settings → Appearance deliberately bypasses the OS reduced-motion signal
+// for this one decorative delight — explicit user choice, default stays
+// respectful. A timeout snaps the end pose shut if frames ever starve.
+let bookRaf = 0;
+function bookMotionCalm() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
+function bookAnimForced() {
+  try { return (settings.appearance && settings.appearance.bookAnim) === 'always'; } catch (e) { return false; }
+}
 function openBook() {
   openModal('book');
   try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
-  try {
-    // Tell the truth when the OS suppresses motion: the swing is skipped
-    // by the reduced-motion rules below, so say where the switch lives.
-    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $('bookMotionTip').classList.toggle('hidden', !calm);
-  } catch (e) { /* tip is decorative */ }
+  try { $('bookMotionTip').classList.toggle('hidden', !(bookMotionCalm() && !bookAnimForced())); } catch (e) { /* tip is decorative */ }
   try {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');
   } catch (e) { /* book opens unblurred rather than not at all */ }
+  const cover = $('bookCover');
+  if (!cover) return;
+  try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
+  bookRaf = 0;
+  if (bookMotionCalm() && !bookAnimForced()) {
+    // Respect the OS: no motion, straight to the open spread.
+    try { cover.style.transform = 'rotateY(-160deg)'; } catch (e) {}
+    return;
+  }
+  const DUR = 1500, HOLD = 450;
+  const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
+  let t0 = 0;
+  const step = (now) => {
+    if (!t0) t0 = now;
+    const t = now - t0 - HOLD;
+    if (t < 0) {
+      try { cover.style.transform = 'rotateY(0deg)'; } catch (e) {}
+      bookRaf = requestAnimationFrame(step);
+      return;
+    }
+    const p = Math.min(t / DUR, 1);
+    try { cover.style.transform = 'rotateY(' + (-160 * ease(p)) + 'deg)'; } catch (e) {}
+    if (p < 1) bookRaf = requestAnimationFrame(step);
+    else bookRaf = 0;
+  };
+  try { cover.style.transform = 'rotateY(0deg)'; } catch (e) {}
+  bookRaf = requestAnimationFrame(step);
+  // Frames can starve on throttled pages — never leave the cover shut.
+  setTimeout(() => {
+    if (!bookRaf) return;
+    try { cancelAnimationFrame(bookRaf); } catch (e) {}
+    bookRaf = 0;
+    try { if ($('bookCover')) $('bookCover').style.transform = 'rotateY(-160deg)'; } catch (e) {}
+  }, HOLD + DUR + 1500);
 }
 // Small blocking question: big title, plain-English consequences, red
 // confirm button. Resolves true only on explicit confirmation.

@@ -814,11 +814,7 @@ body.no-note #pasteBar { display: none; }
 }
 .book-back { position: absolute; top: 5px; bottom: -7px; left: 7px; right: -7px; background: #131d17; border-radius: 4px 10px 10px 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6); }
 .book-cover { position: absolute; inset: 0; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: linear-gradient(135deg, #33473a 0%, #24352a 70%, #1c2a21 100%); border-radius: 4px 10px 10px 4px; box-shadow: inset 6px 0 14px rgba(0, 0, 0, 0.35), 0 30px 70px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
-.book.open .book-cover { animation: coverSwing 1.5s cubic-bezier(0.45, 0.05, 0.3, 1) 0.45s both; }
-@keyframes coverSwing {
-  0% { transform: rotateY(0deg); }
-  100% { transform: rotateY(-160deg); }
-}
+.book.open .book-cover { /* end pose is set frame-by-frame by openBook (rAF); no CSS motion here so nothing can coalesce it away */ }
 .book-cover::before { content: ''; position: absolute; top: 0; bottom: 0; left: 12px; width: 2px; background: linear-gradient(to right, rgba(232, 217, 168, 0.35), transparent); }
 .book-cover img { width: 84px; height: 84px; border-radius: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
 .book-title { font-family: Georgia, 'Times New Roman', serif; font-size: 40px; font-weight: 700; color: #e8d9a8; letter-spacing: 0.5px; }
@@ -834,5 +830,4 @@ body.no-note #pasteBar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .book-modal { animation: none; }
-  .book.open .book-cover { animation: none; transform: rotateY(-160deg); }
 }
