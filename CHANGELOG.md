@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.7 — lighter notebook lines
+- The book's ruled lines are a lighter wash now — same notebook feel, easier on the text
+
 ## 1.3.6 — book matches the icon
 - The open book now looks like the app icon: lined notebook pages, spine, and the fern sprig across the top; cover shows the full notebook emblem bigger
 
