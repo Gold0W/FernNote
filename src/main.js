@@ -6749,20 +6749,18 @@ function closeModals() {
     if (b) b.classList.remove('open');
   } catch (e) { /* book classes are decorative */ }
 }
-// The logo opens a book, not a window: blurred backdrop, 3D cover swing,
+// The logo opens a book, not a window: blurred backdrop, staged keyframe
+// opening (closed book holds a beat, then cover swings, flyleaf follows),
 // click-the-blur (or Esc) closes it via the shared modal handlers above.
+// Keyframes — not transitions — so the swing runs every time the modal
+// unhides, with no JS timing to coalesce away.
 function openBook() {
   openModal('book');
   try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
-  // Commit the closed-cover style before adding .open, so the swing
-  // animates even if the modal hasn't painted yet (slow boot, first click).
-  try { void $('book').offsetWidth; } catch (e) { /* reflow is best-effort */ }
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    try {
-      $('modalBack').classList.add('book-blur');
-      $('book').classList.add('open');
-    } catch (e) { /* book opens unblurred rather than not at all */ }
-  }));
+  try {
+    $('modalBack').classList.add('book-blur');
+    $('book').classList.add('open');
+  } catch (e) { /* book opens unblurred rather than not at all */ }
 }
 // Small blocking question: big title, plain-English consequences, red
 // confirm button. Resolves true only on explicit confirmation.
