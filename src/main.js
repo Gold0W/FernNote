@@ -6696,18 +6696,8 @@ function renderSettingsContent(flashId) {
   const eff = (settings.mpDisabled && sec.id === 'connection') ? SETTING_SECTIONS[0] : sec;
   const h = document.createElement('div');
   h.className = 'set-sec-title';
-  const hText = document.createElement('span');
-  hText.textContent = eff.title;
-  h.appendChild(hText);
-  if (eff.id === 'account') {
-    const av = document.createElement('span');
-    av.className = 'avatar acct-title-avatar';
-    av.id = 'accountTitleAvatar';
-    av.title = 'Your profile photo';
-    h.appendChild(av);
-  }
+  h.textContent = eff.title;
   box.appendChild(h);
-  if (eff.id === 'account') refreshAccountHeaderAvatar();
   for (const d of SETTING_DEFS.filter((x) => x.section === eff.id)) {
     try {
       box.appendChild(settingRow(d));
@@ -6872,14 +6862,7 @@ function settleConfirm(v) {
   confirmResolve = null;
   if (r) r(v);
 }
-function renderProfileAvatar() { renderProfileAvatarInto($('profileAvatar')); refreshAccountHeaderAvatar(); }
-function refreshAccountHeaderAvatar() {
-  try {
-    const el = document.getElementById('accountTitleAvatar');
-    if (!el) return;
-    renderProfileAvatarInto(el);
-  } catch (e) { /* settings shut — nothing to paint */ }
-}
+function renderProfileAvatar() { renderProfileAvatarInto($('profileAvatar')); }
 function renderProfileAvatarInto(el) {
   if (!el) return; // settings rows build detached from the document
   el.style.background = myColor();

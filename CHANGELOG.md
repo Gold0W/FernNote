@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.5 — one avatar only
+- Removed the extra avatar next to the Account title — your photo lives in the profile block below, alone and unmistakable
+
 ## 1.3.4 — profile block aligns left
 - The Account profile controls (avatar, photo buttons, name, colors) now sit at the left under the title instead of floating centered
 

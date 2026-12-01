@@ -465,8 +465,7 @@ input[type="text"]::placeholder { color: var(--faint); }
 .set-sec.sel { background: var(--active); color: var(--ink); }
 .set-sec svg { width: 15px; height: 15px; flex-shrink: 0; }
 .set-right { flex: 1; overflow-y: auto; padding: 20px 24px 28px; min-width: 0; }
-.set-sec-title { font-size: 19px; font-weight: 700; letter-spacing: -0.2px; margin: 2px 0 4px; padding-right: 30px; display: flex; align-items: center; gap: 12px; }
-.avatar.acct-title-avatar { width: 44px; height: 44px; font-size: 19px; margin: 0; border: 0; flex-shrink: 0; }
+.set-sec-title { font-size: 19px; font-weight: 700; letter-spacing: -0.2px; margin: 2px 0 4px; padding-right: 30px; }
 /* Profile row has no text of its own: stack it full-width, left aligned */
 .set-row[data-setting="account"] { flex-direction: column; align-items: stretch; gap: 8px; }
 .set-row[data-setting="account"] .set-text { display: none; }
