@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.3 — quieter Account panel
+- Removed the "Profile" title and description text — avatar, name, and colors speak for themselves
+
 ## 1.3.2 — slimmer settings, avatar by the Account title
 - Trash and Backup are gone from the settings sidebar: Trash lives in Settings → This project → Open Trash, Backups moved into Settings → Account
 - The Account heading now shows your big avatar next to it, and the little person icon is gone from the Profile row

@@ -6512,8 +6512,8 @@ const SETTING_DEFS = [
     }
   },
   {
-    id: 'account', section: 'account', title: 'Profile',
-    desc: 'Your name, photo, and cursor color. Friends see them next to your cursor.',
+    id: 'account', section: 'account', title: '',
+    desc: '',
     keywords: 'profile name photo avatar color account user cursor display identity picture',
     control(host) {
       buildAccountBlock(host);
