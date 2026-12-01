@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.4 — profile block aligns left
+- The Account profile controls (avatar, photo buttons, name, colors) now sit at the left under the title instead of floating centered
+
 ## 1.3.3 — quieter Account panel
 - Removed the "Profile" title and description text — avatar, name, and colors speak for themselves
 
