@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.11 — the book unfolds from the middle
+- The closed book is the left page folded onto the right; opening unfolds it leftward from the spine, blur-click folds it shut again
+- The old full-width swinging cover is gone — the cover art now lives on the folded leaf
+
 ## 1.3.10 — button-free spread, animated close
 - The open spread is pure notebook now — the two buttons are gone (tour still lives in Settings → Recommended)
 - Clicking the blur swings the cover shut before the book hides, mirroring the opening animation

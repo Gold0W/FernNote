@@ -6914,12 +6914,19 @@ function closeModals() {
     if (b) b.classList.remove('open');
     bookClosing = false;
     if (bookRaf) { try { cancelAnimationFrame(bookRaf); } catch (e) {} bookRaf = 0; }
-    const c = $('bookCover');
-    if (c) c.style.transform = '';
+    const lf = $('bookLeaf');
+    if (lf) lf.style.transform = '';
+    const bi = $('bookInner');
+    if (bi) bi.style.transform = '';
+    const bb = $('bookBack');
+    if (bb) bb.style.opacity = '';
+    const bf = $('bookFern');
+    if (bf) bf.style.opacity = '';
   } catch (e) { /* book classes are decorative */ }
 }
 // The logo opens a book, not a window: blurred backdrop, a beat with the
-// closed book, then the cover swings right-to-left and stays open.
+// closed book (left page folded onto the right), then the left page unfolds
+// from the middle spine to the full spread. Blur-click folds it shut again.
 // Driven frame-by-frame in JS: declarative motion proved too easy for the
 // browser to coalesce into a jump-cut on freshly shown modals, while an
 // explicit rAF loop sets every intermediate pose itself. "Always swing" in
@@ -6941,64 +6948,82 @@ function openBook() {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');
   } catch (e) { /* book opens unblurred rather than not at all */ }
-  const cover = $('bookCover');
-  if (!cover) return;
+  const leaf = $('bookLeaf'), inner = $('bookInner'), back = $('bookBack'), fern = $('bookFern');
+  if (!leaf || !inner) return;
   try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
   bookRaf = 0;
+  bookClosing = false;
+  const pose = (e) => {
+    // e: 0 = folded shut (cover on the right), 1 = full spread.
+    try { leaf.style.transform = 'rotateY(' + (180 * (1 - e)) + 'deg)'; } catch (err) {}
+    try { inner.style.transform = e >= 1 ? '' : 'translateX(' + (-25 * (1 - e)) + '%)'; } catch (err) {}
+    try { if (back) back.style.opacity = e <= 0 ? '0' : String(Math.min(1, e * 1.5)); } catch (err) {}
+    try { if (fern) fern.style.opacity = e <= 0.55 ? '0' : String(Math.min(1, (e - 0.55) / 0.45)); } catch (err) {}
+  };
   if (bookMotionCalm() && !bookAnimForced()) {
     // Respect the OS: no motion, straight to the open spread.
-    try { cover.style.transform = 'rotateY(-160deg)'; } catch (e) {}
+    pose(1);
     return;
   }
   const DUR = 1500, HOLD = 450;
   const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
   let t0 = 0;
+  pose(0);
   const step = (now) => {
     if (!t0) t0 = now;
     const t = now - t0 - HOLD;
     if (t < 0) {
-      try { cover.style.transform = 'rotateY(0deg)'; } catch (e) {}
       bookRaf = requestAnimationFrame(step);
       return;
     }
     const p = Math.min(t / DUR, 1);
-    try { cover.style.transform = 'rotateY(' + (-160 * ease(p)) + 'deg)'; } catch (e) {}
+    pose(ease(p));
     if (p < 1) bookRaf = requestAnimationFrame(step);
     else bookRaf = 0;
   };
-  try { cover.style.transform = 'rotateY(0deg)'; } catch (e) {}
   bookRaf = requestAnimationFrame(step);
-  // Frames can starve on throttled pages — never leave the cover shut.
+  // Frames can starve on throttled pages — never leave the book folded.
   setTimeout(() => {
     if (!bookRaf) return;
     try { cancelAnimationFrame(bookRaf); } catch (e) {}
     bookRaf = 0;
-    try { if ($('bookCover')) $('bookCover').style.transform = 'rotateY(-160deg)'; } catch (e) {}
+    try { pose(1); } catch (e) {}
   }, HOLD + DUR + 1500);
 }
-// Blur-click (and Esc) closes the book the way it opened: the cover swings
-// shut frame-by-frame, then the modal hides. Reduced-motion machines keep
-// the instant close. A second click while shutting skips straight to shut.
+// Blur-click (and Esc) closes the book the way it opened: the left page
+// folds back onto the right from the middle spine, then the modal hides.
+// Reduced-motion machines keep the instant close. A second click while
+// folding skips straight to shut.
 function closeBook() {
-  const modal = $('bookModal'), cover = $('bookCover');
+  const modal = $('bookModal');
   if (!modal || modal.classList.contains('hidden')) { closeModals(); return; }
   if (bookClosing) { closeModals(); return; }
   if (bookMotionCalm() && !bookAnimForced()) { closeModals(); return; }
+  const leaf = $('bookLeaf'), inner = $('bookInner'), back = $('bookBack'), fern = $('bookFern');
+  if (!leaf || !inner) { closeModals(); return; }
   bookClosing = true;
   try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
   bookRaf = 0;
-  let from = -160;
+  // Start from wherever the spread is (usually fully open).
+  let from = 1;
   try {
-    const m = String((cover && cover.style.transform) || '').match(/rotateY\((-?[\d.]+)deg\)/);
-    if (m) from = parseFloat(m[1]);
+    const m = String(leaf.style.transform || '').match(/rotateY\((-?[\d.]+)deg\)/);
+    if (m) from = 1 - parseFloat(m[1]) / 180;
   } catch (e) { /* assume fully open */ }
+  from = Math.min(1, Math.max(0, from));
+  const pose = (e) => {
+    try { leaf.style.transform = 'rotateY(' + (180 * (1 - e)) + 'deg)'; } catch (err) {}
+    try { inner.style.transform = e >= 1 ? '' : 'translateX(' + (-25 * (1 - e)) + '%)'; } catch (err) {}
+    try { if (back) back.style.opacity = e <= 0 ? '0' : String(Math.min(1, e * 1.5)); } catch (err) {}
+    try { if (fern) fern.style.opacity = e <= 0.55 ? '0' : String(Math.min(1, (e - 0.55) / 0.45)); } catch (err) {}
+  };
   const DUR = 700;
   const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
   let t0 = 0;
   const step = (now) => {
     if (!t0) t0 = now;
     const p = Math.min((now - t0) / DUR, 1);
-    try { if (cover) cover.style.transform = 'rotateY(' + (from * (1 - ease(p))) + 'deg)'; } catch (e) {}
+    pose(from * (1 - ease(p)));
     if (p < 1 && bookClosing) bookRaf = requestAnimationFrame(step);
     else { bookRaf = 0; bookClosing = false; closeModals(); }
   };

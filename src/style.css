@@ -794,36 +794,37 @@ body.no-note #pasteBar { display: none; }
 #brandBook:hover { background: var(--hover); transform: scale(1.06); }
 #brandBook .brand-icon { display: block; }
 
-/* the book: blurred backdrop, 3D cover swing, click-the-blur closes */
+/* the book: blurred backdrop, left page unfolds from the middle spine, blur-click folds it shut */
 #modalBack.book-blur { backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); background: rgba(0, 0, 0, 0.62); }
 .modal.book-modal { background: transparent; border: 0; box-shadow: none; width: auto; max-width: 94vw; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; overflow: visible; max-height: none; }
 .book { position: relative; width: min(640px, 88vw); aspect-ratio: 16 / 10; perspective: 1800px; }
-.book-pages { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; background: #EEE8D8; border: 3px solid #26262C; border-radius: 4px 10px 10px 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), inset 0 0 60px rgba(120, 90, 40, 0.12); overflow: hidden; }
-.book-pages::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; transform: translateX(-50%); background: #BEB6A0; box-shadow: 0 0 0 1px rgba(90, 70, 40, 0.15); }
-.book-fern { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 132px; height: 96px; z-index: 1; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18)); }
+.book-inner { position: absolute; inset: 0; }
+.book-back { position: absolute; top: 5px; bottom: -7px; left: 7px; right: -7px; background: #131d17; border-radius: 4px 10px 10px 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6); }
+/* right half: the page block the left leaf folds onto */
+.book-pages-right { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; background: #E4DCCA; border: 3px solid #26262C; border-left: 0; border-radius: 0 10px 10px 0; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), inset 0 0 60px rgba(120, 90, 40, 0.12); overflow: hidden; }
+.book-pages-right::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: #BEB6A0; box-shadow: 0 0 0 1px rgba(90, 70, 40, 0.15); }
+.book-fern { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 132px; height: 96px; z-index: 6; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18)); }
 .book-fern svg { width: 100%; height: 100%; overflow: visible; }
-.book-page { padding: 124px 28px 30px; color: #38332a; overflow-y: auto; position: relative; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 124px; }
-.book-page:last-child { background-color: #E4DCCA; }
-.book-page:first-child { border-right: 1px solid rgba(90, 70, 40, 0.18); }
+.book-page { position: absolute; inset: 0; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 0; }
+/* the left leaf: lined paper outside, cover inside — hinged on the spine */
+.book-leaf { position: absolute; top: 0; left: 0; bottom: 0; width: 50%; z-index: 5; transform-origin: right center; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
+.book-leaf-front, .book-leaf-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.book-leaf-front { background: #EEE8D8; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 0; border: 3px solid #26262C; border-right: 0; border-radius: 10px 0 0 10px; box-shadow: inset 0 0 60px rgba(120, 90, 40, 0.12); }
+.book-leaf-back { transform: rotateY(180deg); background: linear-gradient(135deg, #33473a 0%, #24352a 70%, #1c2a21 100%); border: 3px solid #26262C; border-radius: 10px 3px 3px 10px; box-shadow: inset -6px 0 14px rgba(0, 0, 0, 0.35), 0 30px 70px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; }
+.book-leaf-back img { width: 120px; height: 120px; border-radius: 0; box-shadow: none; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.55)); }
+.book-title { font-family: Georgia, 'Times New Roman', serif; font-size: 36px; font-weight: 700; color: #e8d9a8; letter-spacing: 0.5px; }
+.book-ver { font-size: 13px; font-weight: 700; color: #9db09f; letter-spacing: 1px; }
+.book-tag { font-size: 12px; font-style: italic; color: rgba(232, 217, 168, 0.7); font-family: Georgia, serif; }
 .book { animation: none; }
 .book-modal { animation: modalIn 0.35s ease-out both; }
 @keyframes modalIn {
   from { opacity: 0; transform: scale(0.96) translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-.book-back { position: absolute; top: 5px; bottom: -7px; left: 7px; right: -7px; background: #131d17; border-radius: 4px 10px 10px 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6); }
-.book-cover { position: absolute; inset: 0; z-index: 5; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: linear-gradient(135deg, #33473a 0%, #24352a 70%, #1c2a21 100%); border-radius: 4px 10px 10px 4px; box-shadow: inset 6px 0 14px rgba(0, 0, 0, 0.35), 0 30px 70px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
-.book.open .book-cover { /* end pose is set frame-by-frame by openBook (rAF); no CSS motion here so nothing can coalesce it away */ }
-.book-cover::before { content: ''; position: absolute; top: 0; bottom: 0; left: 12px; width: 2px; background: linear-gradient(to right, rgba(232, 217, 168, 0.35), transparent); }
-.book-cover img { width: 132px; height: 132px; border-radius: 0; box-shadow: none; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.55)); }
-.book-title { font-family: Georgia, 'Times New Roman', serif; font-size: 40px; font-weight: 700; color: #e8d9a8; letter-spacing: 0.5px; }
-.book-ver { font-size: 13px; font-weight: 700; color: #9db09f; letter-spacing: 1px; }
-.book-tag { font-size: 12.5px; font-style: italic; color: rgba(232, 217, 168, 0.7); font-family: Georgia, serif; }
 @media (max-width: 560px) {
-  .book-page { padding: 102px 15px 18px; background-position: 0 102px; }
   .book-fern { width: 112px; height: 82px; }
-  .book-title { font-size: 30px; }
-  .book-cover img { width: 96px; height: 96px; }
+  .book-title { font-size: 28px; }
+  .book-leaf-back img { width: 88px; height: 88px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .book-modal { animation: none; }
