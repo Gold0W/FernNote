@@ -6946,12 +6946,8 @@ function bookAnimForced() {
 }
 function openBook() {
   openModal('book');
-  try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
-  try {
-    const mark = 'OpenFern ' + OPENFERN_VER;
-    if ($('bookSpreadMark')) $('bookSpreadMark').textContent = mark;
-    if ($('bookCoverMark')) $('bookCoverMark').textContent = mark;
-  } catch (e) { /* edition marks are decorative */ }
+  try { $('bookVer').textContent = OPENFERN_VER; } catch (e) { /* cover shows the OpenFern version */ }
+  try { if ($('bookSpreadMark')) $('bookSpreadMark').textContent = 'OpenFern ' + OPENFERN_VER; } catch (e) { /* edition mark is decorative */ }
   try {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');

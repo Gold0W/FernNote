@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.14 — clean OpenFern cover
+- The folded cover shows only the icon, the OpenFern name, and its version — title, app version, and tagline are gone
+
 ## 1.3.13 — OpenFern v1
 - The book spread is its own thing now: stamped OpenFern v1 on the paper and the folded cover, with its own version to bump when the design changes
 

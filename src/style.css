@@ -808,7 +808,6 @@ body.no-note #pasteBar { display: none; }
 .book-page { position: absolute; inset: 0; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 0; }
 /* OpenFern edition mark: the spread's own name + version, printer-style */
 .book-edition { position: absolute; right: 16px; bottom: 12px; font-size: 10px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #8a7a52; pointer-events: none; }
-.book-edition.light { position: static; font-size: 11px; letter-spacing: 2px; color: rgba(232, 217, 168, 0.55); margin-top: 10px; }
 /* the left leaf: lined paper outside, cover inside — hinged on the spine */
 .book-leaf { position: absolute; top: 0; left: 0; bottom: 0; width: 50%; z-index: 5; transform-origin: right center; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
 .book-leaf-front, .book-leaf-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
@@ -817,7 +816,6 @@ body.no-note #pasteBar { display: none; }
 .book-leaf-back img { width: 140px; height: 140px; border-radius: 0; box-shadow: none; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.55)); }
 .book-title { font-family: Georgia, 'Times New Roman', serif; font-size: 36px; font-weight: 700; color: #e8d9a8; letter-spacing: 0.5px; }
 .book-ver { font-size: 13px; font-weight: 700; color: #9db09f; letter-spacing: 1px; }
-.book-tag { font-size: 12px; font-style: italic; color: rgba(232, 217, 168, 0.7); font-family: Georgia, serif; }
 .book { animation: none; }
 .book-modal { animation: modalIn 0.35s ease-out both; }
 @keyframes modalIn {
