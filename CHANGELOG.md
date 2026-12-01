@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.13 — OpenFern v1
+- The book spread is its own thing now: stamped OpenFern v1 on the paper and the folded cover, with its own version to bump when the design changes
+
 ## 1.3.12 — bigger fern
 - The book's fern sprig is bigger on the open spread and the folded cover, matching the icon's presence
 

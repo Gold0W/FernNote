@@ -6933,6 +6933,9 @@ function closeModals() {
 // Settings → Appearance deliberately bypasses the OS reduced-motion signal
 // for this one decorative delight — explicit user choice, default stays
 // respectful. A timeout snaps the end pose shut if frames ever starve.
+// OpenFern: the book spread's own identity + version. Bump when the spread
+// design changes; the marks on the paper and the folded cover follow it.
+const OPENFERN_VER = 'v1';
 let bookRaf = 0;
 let bookClosing = false;
 function bookMotionCalm() {
@@ -6944,6 +6947,11 @@ function bookAnimForced() {
 function openBook() {
   openModal('book');
   try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
+  try {
+    const mark = 'OpenFern ' + OPENFERN_VER;
+    if ($('bookSpreadMark')) $('bookSpreadMark').textContent = mark;
+    if ($('bookCoverMark')) $('bookCoverMark').textContent = mark;
+  } catch (e) { /* edition marks are decorative */ }
   try {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');

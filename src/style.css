@@ -806,6 +806,9 @@ body.no-note #pasteBar { display: none; }
 .book-fern { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 184px; height: 134px; z-index: 6; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18)); }
 .book-fern svg { width: 100%; height: 100%; overflow: visible; }
 .book-page { position: absolute; inset: 0; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 0; }
+/* OpenFern edition mark: the spread's own name + version, printer-style */
+.book-edition { position: absolute; right: 16px; bottom: 12px; font-size: 10px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #8a7a52; pointer-events: none; }
+.book-edition.light { position: static; font-size: 11px; letter-spacing: 2px; color: rgba(232, 217, 168, 0.55); margin-top: 10px; }
 /* the left leaf: lined paper outside, cover inside — hinged on the spine */
 .book-leaf { position: absolute; top: 0; left: 0; bottom: 0; width: 50%; z-index: 5; transform-origin: right center; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
 .book-leaf-front, .book-leaf-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
