@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.6 — book matches the icon
+- The open book now looks like the app icon: lined notebook pages, spine, and the fern sprig across the top; cover shows the full notebook emblem bigger
+
 ## 1.3.5 — one avatar only
 - Removed the extra avatar next to the Account title — your photo lives in the profile block below, alone and unmistakable
 
