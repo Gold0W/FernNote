@@ -6758,6 +6758,12 @@ function openBook() {
   openModal('book');
   try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
   try {
+    // Tell the truth when the OS suppresses motion: the swing is skipped
+    // by the reduced-motion rules below, so say where the switch lives.
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('bookMotionTip').classList.toggle('hidden', !calm);
+  } catch (e) { /* tip is decorative */ }
+  try {
     $('modalBack').classList.add('book-blur');
     $('book').classList.add('open');
   } catch (e) { /* book opens unblurred rather than not at all */ }
