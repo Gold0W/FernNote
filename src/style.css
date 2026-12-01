@@ -807,8 +807,8 @@ body.no-note #pasteBar { display: none; }
 .book-btns .btn { background: #38332a; border-color: #38332a; color: #f3ecdd; }
 .book-btns .btn:hover { background: #4a4438; border-color: #4a4438; }
 .book { animation: none; }
-.book.open .book { animation: bookIn 0.3s ease-out both; }
-@keyframes bookIn {
+.book-modal { animation: modalIn 0.35s ease-out both; }
+@keyframes modalIn {
   from { opacity: 0; transform: scale(0.96) translateY(10px); }
   to { opacity: 1; transform: none; }
 }
@@ -832,6 +832,6 @@ body.no-note #pasteBar { display: none; }
   .book-cover img { width: 60px; height: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .book.open .book { animation: none; }
+  .book-modal { animation: none; }
   .book.open .book-cover { animation: none; transform: rotateY(-160deg); }
 }

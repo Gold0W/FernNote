@@ -6750,7 +6750,7 @@ function closeModals() {
   } catch (e) { /* book classes are decorative */ }
 }
 // The logo opens a book, not a window: blurred backdrop, staged keyframe
-// opening (closed book holds a beat, then cover swings, flyleaf follows),
+// opening (closed book fades in and holds a beat, then the cover swings),
 // click-the-blur (or Esc) closes it via the shared modal handlers above.
 // Keyframes — not transitions — so the swing runs every time the modal
 // unhides, with no JS timing to coalesce away.
