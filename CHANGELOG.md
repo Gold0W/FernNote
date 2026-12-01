@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.17 — school-safe web version + hashes
+- New `FernNote-web.zip`: the same app as static files, no exe, nothing for SmartScreen to block — unzip, open index.html
+- Every release ships `SHA256SUMS.txt` so school IT can allowlist by hash
+- README explains the "can't open on this device" warning and the one-time unblock
+
 ## 1.2.16 — tags, split view, history diffs, explorer copy/paste
 - Tags: type #tag anywhere, click a chip under search to filter the tree
 - Split view: second note beside the open one for compare or copy-over, own undo

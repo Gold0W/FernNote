@@ -140,3 +140,64 @@ fs.rmSync(path.join(root, 'release', 'stage-lin'), { recursive: true, force: tru
 if (fs.existsSync(linTgz)) {
   console.log('release ready: ' + linTgz + ' (' + (fs.statSync(linTgz).size / 1048576).toFixed(1) + ' MB)');
 }
+
+// ---- School-safe web zip: the same app as static files, no exe at all ----
+// Locked-down laptops (SmartScreen / school policy) block unknown .exe files.
+// The web build runs from any browser with zero install: notes live in
+// localStorage + IndexedDB, everything else works, only native extras
+// (Notepad drop, file dialogs) stay quiet. Unzip, double-click index.html.
+const webStage = path.join(root, 'release', 'stage-web', 'FernNote-web');
+fs.rmSync(path.dirname(webStage), { recursive: true, force: true });
+fs.mkdirSync(webStage, { recursive: true });
+for (const name of ['index.html', 'neutralino.js', 'icon.png', 'icon.svg', 'icon.ico']) {
+  // All of these live in dist/ after `vite build` (neutralino.js included).
+  const from = path.join(root, 'dist', name);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(webStage, name));
+}
+if (fs.existsSync(path.join(root, 'dist', 'assets'))) {
+  fs.cpSync(path.join(root, 'dist', 'assets'), path.join(webStage, 'assets'), { recursive: true });
+}
+fs.writeFileSync(path.join(webStage, 'ReadMe-first.txt'), [
+  'FernNote (school-safe web version)',
+  '===================================',
+  '',
+  'No install, no exe, nothing for SmartScreen to block.',
+  '1. Unzip this folder anywhere you like.',
+  '2. Double-click index.html — it opens in your browser.',
+  '   (Or serve it: python -m http.server, then open http://localhost:8000.)',
+  '',
+  'Notes live in this browser (localStorage + IndexedDB), on this machine only.',
+  'The desktop app and this web version do NOT share notes automatically:',
+  'use Export/Import or copy text across if you use both.',
+  'Native extras (Notepad drop, file dialogs) are desktop-only and stay quiet here.',
+  ''
+].join('\n'));
+const webZip = path.join(root, 'release', 'FernNote-web.zip');
+if (fs.existsSync(webZip)) fs.rmSync(webZip);
+execSync(
+  'powershell -NoProfile -Command "Compress-Archive -Path \'' + webStage + '\' -DestinationPath \'' + webZip + '\' -Force"',
+  { stdio: 'inherit', shell: true }
+);
+fs.rmSync(path.join(root, 'release', 'stage-web'), { recursive: true, force: true });
+console.log('release ready: ' + webZip + ' (' + (fs.statSync(webZip).size / 1048576).toFixed(1) + ' MB)');
+
+// ---- SHA256SUMS: hashes IT departments can allowlist by ----
+const sumPy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fernnote-sum-')), 'sum.py');
+fs.writeFileSync(sumPy, [
+  'import hashlib, os, sys',
+  'out = sys.argv[1]',
+  'lines = []',
+  'for f in sys.argv[2:]:',
+  '    h = hashlib.sha256()',
+  '    fh = open(f, "rb")',
+  '    h.update(fh.read())',
+  '    fh.close()',
+  '    lines.append(h.hexdigest() + "  " + os.path.basename(f))',
+  'open(out, "w").write("\\n".join(lines) + "\\n")',
+  'print("sums ok")'
+].join('\n'));
+const sumFile = path.join(root, 'release', 'SHA256SUMS.txt');
+const sumInputs = [zip, webZip, linTgz].filter((f) => fs.existsSync(f));
+execSync(`python "${sumPy}" "${sumFile}" ${sumInputs.map((f) => `"${f}"`).join(' ')}`, { stdio: 'inherit', shell: true });
+fs.rmSync(path.dirname(sumPy), { recursive: true, force: true });
+console.log('release ready: ' + sumFile);
