@@ -4975,8 +4975,6 @@ const SETTING_SECTIONS = [
   { id: 'recommended', title: 'Recommended', icon: ICON_STAR },
   { id: 'project', title: 'This project', icon: ICON_FOLDER },
   { id: 'general', title: 'General', icon: ICON_SLIDERS },
-  { id: 'trash', title: 'Trash', icon: ICON_TRASH },
-  { id: 'backup', title: 'Backup', icon: ICON_BOX },
   { id: 'connection', title: 'Connection', icon: ICON_SHARE },
   { id: 'editor', title: 'Editor', icon: ICON_PEN },
   { id: 'toolbar', title: 'Toolbar', icon: ICON_LIST },
@@ -5393,6 +5391,7 @@ function buildAccountBlock(host) {
     persistSettings();
     pushIdentity();
     renderAccount();
+    renderProfileAvatar();
     renderPeers(session.peers);
   });
 }
@@ -5976,104 +5975,6 @@ const SETTING_DEFS = [
     }
   },
   {
-    id: 'trashList', section: 'trash', title: 'Deleted notes and folders', icon: ICON_TRASH,
-    desc: 'Soft-deleted items live here 30 days, then vanish for good. Restore brings everything back; Delete forever does not.',
-    keywords: 'trash deleted restore recover bin recycle remove permanent empty soft delete',
-    control(host) {
-      const wrap = document.createElement('div');
-      wrap.className = 'trash-wrap';
-      const bar = document.createElement('div');
-      bar.className = 'trash-bar';
-      const items = trashOf();
-      const info = document.createElement('span');
-      info.className = 'set-status';
-      info.textContent = items.length === 0 ? 'Trash is empty' : `${items.length} item${items.length === 1 ? '' : 's'} · auto-deletes after ${TRASH_DAYS} days`;
-      bar.appendChild(info);
-      if (items.length > 0) {
-        const empty = document.createElement('button');
-        empty.type = 'button';
-        empty.className = 'btn small danger';
-        empty.textContent = 'Empty Trash';
-        empty.addEventListener('click', async () => { await emptyTrash(); });
-        bar.appendChild(empty);
-      }
-      wrap.appendChild(bar);
-      for (const e of items) {
-        const row = document.createElement('div');
-        row.className = 'trash-row';
-        const kb = trashBytes(e) / 1024;
-        const kbS = kb < 10 ? kb.toFixed(1) : Math.round(kb).toString();
-        const nn = (e.notes || []).length;
-        const words = trashWords(e);
-        const folders = (e.folders && e.folders.length) ? ` · in ${e.folders.join(', ').slice(0, 60)}` : '';
-        const t = document.createElement('div');
-        t.className = 'trash-title';
-        t.textContent = (e.kind === 'folders' ? '📁 ' : '📄 ') + (e.title || 'Untitled');
-        t.title = t.textContent;
-        const meta = document.createElement('div');
-        meta.className = 'trash-meta';
-        meta.textContent = `${e.kind === 'folders' ? `${e.folders ? e.folders.length : 0} folder${e.folders && e.folders.length === 1 ? '' : 's'} · ` : ''}${nn} note${nn === 1 ? '' : 's'} · ${kbS} KB${words ? ` · ${words} words` : ''}${folders} · deleted ${trashAge(e)} · ${trashLeft(e)}`;
-        const btns = document.createElement('span');
-        btns.className = 'trash-btns';
-        const rs = document.createElement('button');
-        rs.type = 'button';
-        rs.className = 'btn small';
-        rs.textContent = 'Restore';
-        rs.addEventListener('click', async () => { await restoreTrashEntry(e.id); });
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'btn small danger';
-        del.textContent = 'Delete forever';
-        del.addEventListener('click', async () => { await deleteTrashEntryForever(e.id); });
-        btns.appendChild(rs);
-        btns.appendChild(del);
-        row.appendChild(t);
-        row.appendChild(meta);
-        row.appendChild(btns);
-        wrap.appendChild(row);
-      }
-      host.appendChild(wrap);
-    }
-  },
-  {
-    id: 'backupCtl', section: 'backup', title: 'Backups', icon: ICON_BOX,
-    desc: 'Automatic safety copies on this laptop every few minutes. Restore replaces everything with the newest copy.',
-    keywords: 'backup restore save copy safety auto temp file recover lost data',
-    control(host) {
-      const wrap = document.createElement('span');
-      wrap.style.display = 'flex';
-      wrap.style.alignItems = 'center';
-      wrap.style.gap = '7px';
-      wrap.style.flexWrap = 'wrap';
-      const st = document.createElement('span');
-      st.className = 'set-status';
-      const when = settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
-      st.textContent = when ? 'saved ' + when : 'no backup yet';
-      st.title = settings.lastBackupPath || (hasNeutralino() ? 'temp folder' : 'this browser');
-      const now = document.createElement('button');
-      now.type = 'button';
-      now.className = 'btn small';
-      now.textContent = 'Backup now';
-      now.addEventListener('click', async () => {
-        now.disabled = true;
-        try {
-          const p = await backupNow(false);
-          st.textContent = p ? 'saved just now' : 'backup failed';
-          st.title = settings.lastBackupPath || '';
-        } finally { now.disabled = false; }
-      });
-      const back = document.createElement('button');
-      back.type = 'button';
-      back.className = 'btn small';
-      back.textContent = 'Restore…';
-      back.addEventListener('click', async () => { await restoreBackupFlow(); });
-      wrap.appendChild(st);
-      wrap.appendChild(now);
-      wrap.appendChild(back);
-      host.appendChild(wrap);
-    }
-  },
-  {
     id: 'mpDisable', section: 'recommended', title: 'Disable multiplayer', icon: ICON_USERS,
     desc: 'Recommended if you only write alone. Turns off everything multiplayer: no connections, no relays, no presence — the Multiplayer panel and its buttons disappear. Off by default.',
     keywords: 'multiplayer disable off offline alone solo privacy connection p2p sync relays kill switch',
@@ -6611,11 +6512,49 @@ const SETTING_DEFS = [
     }
   },
   {
-    id: 'account', section: 'account', title: 'Profile', icon: ICON_USER,
+    id: 'account', section: 'account', title: 'Profile',
     desc: 'Your name, photo, and cursor color. Friends see them next to your cursor.',
     keywords: 'profile name photo avatar color account user cursor display identity picture',
     control(host) {
       buildAccountBlock(host);
+    }
+  },
+  {
+    id: 'backupCtl', section: 'account', title: 'Backups', icon: ICON_BOX,
+    desc: 'Automatic safety copies on this laptop every few minutes. Restore replaces everything with the newest copy.',
+    keywords: 'backup restore save copy safety auto temp file recover lost data',
+    control(host) {
+      const wrap = document.createElement('span');
+      wrap.style.display = 'flex';
+      wrap.style.alignItems = 'center';
+      wrap.style.gap = '7px';
+      wrap.style.flexWrap = 'wrap';
+      const st = document.createElement('span');
+      st.className = 'set-status';
+      const when = settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
+      st.textContent = when ? 'saved ' + when : 'no backup yet';
+      st.title = settings.lastBackupPath || (hasNeutralino() ? 'temp folder' : 'this browser');
+      const now = document.createElement('button');
+      now.type = 'button';
+      now.className = 'btn small';
+      now.textContent = 'Backup now';
+      now.addEventListener('click', async () => {
+        now.disabled = true;
+        try {
+          const p = await backupNow(false);
+          st.textContent = p ? 'saved just now' : 'backup failed';
+          st.title = settings.lastBackupPath || '';
+        } finally { now.disabled = false; }
+      });
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'btn small';
+      back.textContent = 'Restore…';
+      back.addEventListener('click', async () => { await restoreBackupFlow(); });
+      wrap.appendChild(st);
+      wrap.appendChild(now);
+      wrap.appendChild(back);
+      host.appendChild(wrap);
     }
   }
 ];
@@ -6757,8 +6696,18 @@ function renderSettingsContent(flashId) {
   const eff = (settings.mpDisabled && sec.id === 'connection') ? SETTING_SECTIONS[0] : sec;
   const h = document.createElement('div');
   h.className = 'set-sec-title';
-  h.textContent = eff.title;
+  const hText = document.createElement('span');
+  hText.textContent = eff.title;
+  h.appendChild(hText);
+  if (eff.id === 'account') {
+    const av = document.createElement('span');
+    av.className = 'avatar acct-title-avatar';
+    av.id = 'accountTitleAvatar';
+    av.title = 'Your profile photo';
+    h.appendChild(av);
+  }
   box.appendChild(h);
+  if (eff.id === 'account') refreshAccountHeaderAvatar();
   for (const d of SETTING_DEFS.filter((x) => x.section === eff.id)) {
     try {
       box.appendChild(settingRow(d));
@@ -6923,7 +6872,14 @@ function settleConfirm(v) {
   confirmResolve = null;
   if (r) r(v);
 }
-function renderProfileAvatar() { renderProfileAvatarInto($('profileAvatar')); }
+function renderProfileAvatar() { renderProfileAvatarInto($('profileAvatar')); refreshAccountHeaderAvatar(); }
+function refreshAccountHeaderAvatar() {
+  try {
+    const el = document.getElementById('accountTitleAvatar');
+    if (!el) return;
+    renderProfileAvatarInto(el);
+  } catch (e) { /* settings shut — nothing to paint */ }
+}
 function renderProfileAvatarInto(el) {
   if (!el) return; // settings rows build detached from the document
   el.style.background = myColor();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 — slimmer settings, avatar by the Account title
+- Trash and Backup are gone from the settings sidebar: Trash lives in Settings → This project → Open Trash, Backups moved into Settings → Account
+- The Account heading now shows your big avatar next to it, and the little person icon is gone from the Profile row
+
 ## 1.3.1 — updater stays in the app
 - Update & restart now downloads with live progress, verifies the SHA256 hash, and installs without ever opening the browser
 - Failed downloads/installs show what happened in the popup with a retry instead of kicking out to the website
