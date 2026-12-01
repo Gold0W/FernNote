@@ -6912,6 +6912,7 @@ function closeModals() {
     $('modalBack').classList.remove('book-blur');
     const b = $('book');
     if (b) b.classList.remove('open');
+    bookClosing = false;
     if (bookRaf) { try { cancelAnimationFrame(bookRaf); } catch (e) {} bookRaf = 0; }
     const c = $('bookCover');
     if (c) c.style.transform = '';
@@ -6926,6 +6927,7 @@ function closeModals() {
 // for this one decorative delight — explicit user choice, default stays
 // respectful. A timeout snaps the end pose shut if frames ever starve.
 let bookRaf = 0;
+let bookClosing = false;
 function bookMotionCalm() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -6973,6 +6975,42 @@ function openBook() {
     bookRaf = 0;
     try { if ($('bookCover')) $('bookCover').style.transform = 'rotateY(-160deg)'; } catch (e) {}
   }, HOLD + DUR + 1500);
+}
+// Blur-click (and Esc) closes the book the way it opened: the cover swings
+// shut frame-by-frame, then the modal hides. Reduced-motion machines keep
+// the instant close. A second click while shutting skips straight to shut.
+function closeBook() {
+  const modal = $('bookModal'), cover = $('bookCover');
+  if (!modal || modal.classList.contains('hidden')) { closeModals(); return; }
+  if (bookClosing) { closeModals(); return; }
+  if (bookMotionCalm() && !bookAnimForced()) { closeModals(); return; }
+  bookClosing = true;
+  try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
+  bookRaf = 0;
+  let from = -160;
+  try {
+    const m = String((cover && cover.style.transform) || '').match(/rotateY\((-?[\d.]+)deg\)/);
+    if (m) from = parseFloat(m[1]);
+  } catch (e) { /* assume fully open */ }
+  const DUR = 700;
+  const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
+  let t0 = 0;
+  const step = (now) => {
+    if (!t0) t0 = now;
+    const p = Math.min((now - t0) / DUR, 1);
+    try { if (cover) cover.style.transform = 'rotateY(' + (from * (1 - ease(p))) + 'deg)'; } catch (e) {}
+    if (p < 1 && bookClosing) bookRaf = requestAnimationFrame(step);
+    else { bookRaf = 0; bookClosing = false; closeModals(); }
+  };
+  try { bookRaf = requestAnimationFrame(step); }
+  catch (e) { bookClosing = false; closeModals(); return; }
+  // Frames can starve on throttled pages — never trap the user in the book.
+  setTimeout(() => {
+    if (!bookClosing) return;
+    try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
+    bookRaf = 0; bookClosing = false;
+    try { closeModals(); } catch (e) {}
+  }, DUR + 1500);
 }
 // Small blocking question: big title, plain-English consequences, red
 // confirm button. Resolves true only on explicit confirmation.
@@ -7345,16 +7383,6 @@ async function boot() {
   $('toolSearch').addEventListener('click', () => $('search').focus());
   $('toolNew').addEventListener('click', () => createNote(null, false));
   $('brandBook').addEventListener('click', openBook);
-  $('bookTour').addEventListener('click', () => {
-    closeModals();
-    try {
-      startTutorial(TUTORIAL_STEPS, async () => {
-        settings.tutorialDone = true;
-        await persistSettings();
-      });
-    } catch (e) { /* tour is optional, never fatal */ }
-  });
-  $('bookSettings').addEventListener('click', () => { openSettings(); });
   $('toolFolder').addEventListener('click', newFolder);
   $('splitToggle').addEventListener('click', () => {
     if (splitId) closeSplit();
@@ -7435,6 +7463,7 @@ async function boot() {
       hidePasteBar();
       closeLangList();
       if (confirmResolve) settleConfirm(false);
+      else if ($('bookModal') && !$('bookModal').classList.contains('hidden')) closeBook();
       else closeModals();
       if (selection.kind && (selection.ids.length !== 1 || selection.ids[0] !== activeId)) {
         clearSelection();
@@ -7611,6 +7640,7 @@ async function boot() {
   $('modalBack').addEventListener('click', (e) => {
     if (e.target === $('modalBack')) {
       if (confirmResolve) settleConfirm(false);
+      else if ($('bookModal') && !$('bookModal').classList.contains('hidden')) closeBook();
       else closeModals();
     }
   });

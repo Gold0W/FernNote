@@ -805,9 +805,6 @@ body.no-note #pasteBar { display: none; }
 .book-page { padding: 124px 28px 30px; color: #38332a; overflow-y: auto; position: relative; background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(145, 135, 110, 0.16) 33px 34px); background-position: 0 124px; }
 .book-page:last-child { background-color: #E4DCCA; }
 .book-page:first-child { border-right: 1px solid rgba(90, 70, 40, 0.18); }
-.book-btns { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
-.book-btns .btn { background: #38332a; border-color: #38332a; color: #f3ecdd; }
-.book-btns .btn:hover { background: #4a4438; border-color: #4a4438; }
 .book { animation: none; }
 .book-modal { animation: modalIn 0.35s ease-out both; }
 @keyframes modalIn {

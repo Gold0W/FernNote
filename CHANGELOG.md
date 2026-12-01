@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.10 — button-free spread, animated close
+- The open spread is pure notebook now — the two buttons are gone (tour still lives in Settings → Recommended)
+- Clicking the blur swings the cover shut before the book hides, mirroring the opening animation
+
 ## 1.3.9 — quiet book
 - The open spread is just lined paper, the fern, and the two buttons — no more text, no hints underneath, no scrollbar bar
 
