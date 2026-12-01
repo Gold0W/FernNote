@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.12 — bigger fern
+- The book's fern sprig is bigger on the open spread and the folded cover, matching the icon's presence
+
 ## 1.3.11 — the book unfolds from the middle
 - The closed book is the left page folded onto the right; opening unfolds it leftward from the spine, blur-click folds it shut again
 - The old full-width swinging cover is gone — the cover art now lives on the folded leaf
