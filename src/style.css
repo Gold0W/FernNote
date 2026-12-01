@@ -784,3 +784,42 @@ body.no-note #pasteBar { display: none; }
 .diff-line.add { background: rgba(60, 140, 70, 0.16); color: #9fd6a4; }
 .diff-line.del { background: rgba(180, 70, 60, 0.15); color: #d89a90; }
 @media (max-width: 640px) { .hist-cols { grid-template-columns: 1fr; } }
+
+/* clickable logo */
+#brandBook { background: transparent; border: 0; padding: 2px; border-radius: 9px; cursor: pointer; transition: transform var(--ease), background var(--ease); flex-shrink: 0; }
+#brandBook:hover { background: var(--hover); transform: scale(1.06); }
+#brandBook .brand-icon { display: block; }
+
+/* the book: blurred backdrop, 3D cover swing, click-the-blur closes */
+#modalBack.book-blur { backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); background: rgba(0, 0, 0, 0.62); }
+.modal.book-modal { background: transparent; border: 0; box-shadow: none; width: auto; max-width: 94vw; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.book { position: relative; width: min(640px, 88vw); aspect-ratio: 16 / 10; perspective: 1800px; }
+.book-pages { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; background: #f3ecdd; border-radius: 4px 10px 10px 4px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), inset 0 0 60px rgba(120, 90, 40, 0.12); overflow: hidden; }
+.book-pages::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: linear-gradient(to right, transparent, rgba(90, 70, 40, 0.25), transparent); }
+.book-page { padding: 30px 28px; color: #38332a; overflow-y: auto; }
+.book-page:first-child { border-right: 1px solid rgba(90, 70, 40, 0.18); }
+.book-kicker { font-size: 10.5px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: #8a7a52; margin-bottom: 6px; }
+.book-h { font-family: Georgia, 'Times New Roman', serif; font-size: 23px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 10px; color: #2e2a22; }
+.book-page p { font-family: Georgia, 'Times New Roman', serif; font-size: 13.5px; line-height: 1.65; margin: 0 0 10px; color: #4a4438; }
+.book-page p.book-small { font-size: 12px; color: #7a705c; }
+.book-page code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: rgba(90, 70, 40, 0.12); padding: 1px 6px; border-radius: 5px; }
+.book-btns { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.book-btns .btn { background: #38332a; border-color: #38332a; color: #f3ecdd; }
+.book-btns .btn:hover { background: #4a4438; border-color: #4a4438; }
+.book-cover { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(135deg, #33473a 0%, #24352a 70%, #1c2a21 100%); border-radius: 4px 10px 10px 4px; box-shadow: inset 6px 0 14px rgba(0, 0, 0, 0.35), 0 30px 70px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: rotateY(0deg); transition: transform 1.2s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.book-cover::before { content: ''; position: absolute; top: 0; bottom: 0; left: 12px; width: 2px; background: linear-gradient(to right, rgba(232, 217, 168, 0.35), transparent); }
+.book.open .book-cover { transform: rotateY(-156deg); }
+.book-cover img { width: 84px; height: 84px; border-radius: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.book-title { font-family: Georgia, 'Times New Roman', serif; font-size: 40px; font-weight: 700; color: #e8d9a8; letter-spacing: 0.5px; }
+.book-ver { font-size: 13px; font-weight: 700; color: #9db09f; letter-spacing: 1px; }
+.book-tag { font-size: 12.5px; font-style: italic; color: rgba(232, 217, 168, 0.7); font-family: Georgia, serif; }
+.book-hint { font-size: 12px; color: var(--muted); }
+@media (max-width: 560px) {
+  .book-page { padding: 18px 15px; }
+  .book-h { font-size: 18px; }
+  .book-title { font-size: 30px; }
+  .book-cover img { width: 60px; height: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-cover { transition: none; }
+}

@@ -18,7 +18,7 @@
         <span class="chev">▾</span>
       </button>
       <div class="brand">
-        <img class="brand-icon" src="./icon.png" alt="FernNote" />
+        <button id="brandBook" title="About FernNote — open the book"><img class="brand-icon" src="./icon.png" alt="FernNote" /></button>
         <button id="toolNew" class="create-btn" title="New note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line class="plus" x1="12" y1="18" x2="12" y2="12"/><line class="plus" x1="9" y1="15" x2="15" y2="15"/></svg><span>Note</span></button>
         <button id="toolFolder" class="create-btn" title="New folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line class="plus" x1="12" y1="11" x2="12" y2="17"/><line class="plus" x1="9" y1="14" x2="15" y2="14"/></svg><span>Folder</span></button>
         <div class="side-tools">
@@ -266,6 +266,34 @@
         <button id="updateSkip" class="btn small">Skip</button>
         <button id="updateNow" class="btn small go solid">Update &amp; restart</button>
       </div>
+    </div>
+    <div id="bookModal" class="modal book-modal hidden">
+      <div class="book" id="book">
+        <div class="book-pages">
+          <div class="book-page">
+            <div class="book-kicker">Write</div>
+            <div class="book-h">Your notes, your machine</div>
+            <p>Pins float to the top. Tags filter the tree. Split view holds two notes side by side. Type <code>/</code> for blocks.</p>
+            <p class="book-small">Trash keeps 30 days. History keeps every version. Backups land every 5 minutes.</p>
+          </div>
+          <div class="book-page">
+            <div class="book-kicker">Together</div>
+            <div class="book-h">No accounts, no cloud</div>
+            <p>Start a room, send the invite, see each other's cursors. One shared relay if you're on different networks.</p>
+            <div class="book-btns">
+              <button id="bookTour" class="btn small">Take the tour</button>
+              <button id="bookSettings" class="btn small">Settings</button>
+            </div>
+          </div>
+        </div>
+        <div class="book-cover" id="bookCover">
+          <img src="./icon.png" alt="" />
+          <div class="book-title">FernNote</div>
+          <div class="book-ver" id="bookVer">v1.3.0</div>
+          <div class="book-tag">a tiny local-first notes app</div>
+        </div>
+      </div>
+      <div class="book-hint">click the blur to close the book</div>
     </div>
     <div id="trashModal" class="modal wide hidden">
       <div class="modal-head"><span>Trash</span><button class="tool modal-x" data-close title="Close">×</button></div>

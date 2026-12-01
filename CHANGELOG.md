@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0 — the logo opens a book
+- Click the logo top-left: blurred backdrop, book-cover swing, About pages inside
+- Click the blur (or Esc) to close; Tour and Settings buttons work from the pages
+
 ## 1.2.17 — school-safe web version + hashes
 - New `FernNote-web.zip`: the same app as static files, no exe, nothing for SmartScreen to block — unzip, open index.html
 - Every release ships `SHA256SUMS.txt` so school IT can allowlist by hash

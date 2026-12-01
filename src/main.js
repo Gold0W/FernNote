@@ -6720,7 +6720,7 @@ function applyAppearance() {
 // ---------- modals / profile / settings ----------
 function openModal(which) {
   try {
-    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal', trash: 'trashModal', history: 'historyModal' };
+    const map = { settings: 'settingsModal', projects: 'projectModal', newProject: 'newProjectModal', leaderboard: 'lbModal', roomSettings: 'roomModal', update: 'updateModal', trash: 'trashModal', history: 'historyModal', book: 'bookModal' };
     const el = map[which] ? $(map[which]) : null;
     if (!el) return; // unknown modal: never leave a naked backdrop behind
     $('modalBack').classList.remove('hidden');
@@ -6743,6 +6743,26 @@ function openModal(which) {
 function closeModals() {
   $('modalBack').classList.add('hidden');
   document.querySelectorAll('#modalBack .modal').forEach((m) => m.classList.add('hidden'));
+  try {
+    $('modalBack').classList.remove('book-blur');
+    const b = $('book');
+    if (b) b.classList.remove('open');
+  } catch (e) { /* book classes are decorative */ }
+}
+// The logo opens a book, not a window: blurred backdrop, 3D cover swing,
+// click-the-blur (or Esc) closes it via the shared modal handlers above.
+function openBook() {
+  openModal('book');
+  try { $('bookVer').textContent = 'v' + appVersion(); } catch (e) { /* fallback text stays */ }
+  // Commit the closed-cover style before adding .open, so the swing
+  // animates even if the modal hasn't painted yet (slow boot, first click).
+  try { void $('book').offsetWidth; } catch (e) { /* reflow is best-effort */ }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try {
+      $('modalBack').classList.add('book-blur');
+      $('book').classList.add('open');
+    } catch (e) { /* book opens unblurred rather than not at all */ }
+  }));
 }
 // Small blocking question: big title, plain-English consequences, red
 // confirm button. Resolves true only on explicit confirmation.
@@ -7114,6 +7134,17 @@ async function boot() {
   $('search').addEventListener('input', renderTree);
   $('toolSearch').addEventListener('click', () => $('search').focus());
   $('toolNew').addEventListener('click', () => createNote(null, false));
+  $('brandBook').addEventListener('click', openBook);
+  $('bookTour').addEventListener('click', () => {
+    closeModals();
+    try {
+      startTutorial(TUTORIAL_STEPS, async () => {
+        settings.tutorialDone = true;
+        await persistSettings();
+      });
+    } catch (e) { /* tour is optional, never fatal */ }
+  });
+  $('bookSettings').addEventListener('click', () => { openSettings(); });
   $('toolFolder').addEventListener('click', newFolder);
   $('splitToggle').addEventListener('click', () => {
     if (splitId) closeSplit();
