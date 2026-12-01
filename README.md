@@ -58,7 +58,7 @@ it). Never ship with a raw `vite build` — it wipes app storage.
 - Opens like a book — click the logo top-left, blurred backdrop, cover swing
 - Write together — P2P rooms with password, live cursors, no accounts, no cloud
 - Stays yours — notes live on your machine; friends connect through one shared relay you run
-- Keeps itself updated from GitHub releases
+- Keeps itself updated from GitHub releases — downloads and installs inside the app, no browser needed
 
 <details>
 <summary>Full feature list (for the curious)</summary>

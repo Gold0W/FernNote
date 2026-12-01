@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 — updater stays in the app
+- Update & restart now downloads with live progress, verifies the SHA256 hash, and installs without ever opening the browser
+- Failed downloads/installs show what happened in the popup with a retry instead of kicking out to the website
+- The manual-download fallback (browser link) only remains where the app physically cannot self-install: the web build
+
 ## 1.3.0 — the logo opens a book
 - Click the logo top-left: blurred backdrop, book-cover swing, About pages inside
 - Click the blur (or Esc) to close; Tour and Settings buttons work from the pages

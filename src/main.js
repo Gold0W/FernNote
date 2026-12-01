@@ -5568,13 +5568,18 @@ async function runUpdate(info) {
   // Version-exact GitHub file link — needs no API metadata, survives renames
   // of nothing (names are fixed by make-release.cjs).
   const directUrl = (tag, file) => 'https://github.com/Gold0W/FernNote/releases/download/' + tag + '/' + file;
+  // Browser fallback, used ONLY where the app physically cannot self-install:
+  // the web build and unknown platforms. Desktop failures retry in-app.
   const openUrl = (url, why) => {
-    if (!url) { flashNote('No download for this build', true); return; }
-    flashNote(why || 'Opening the download — save it over the app folder', true);
+    if (!url) { updateStatus('No download for this build', true); return; }
+    updateStatus(why || 'Opening the download…', true);
     try {
       if (hasNeutralino() && window.Neutralino && window.Neutralino.os && window.Neutralino.os.open) window.Neutralino.os.open(url);
       else window.open(url, '_blank');
     } catch (e) {}
+  };
+  const setButtons = (disabled) => {
+    try { document.querySelectorAll('#updateModal .btn').forEach((b) => { b.disabled = !!disabled; }); } catch (e) {}
   };
   const plat = currentPlatform();
   const file = fileFor(plat);
@@ -5584,37 +5589,109 @@ async function runUpdate(info) {
   }
   const asset = plat === 'Windows' ? info.win : info.lin;
   if (!hasNeutralino()) { openUrl(directUrl(info.tag, file), 'Opening the file — replace the app folder with it'); return; }
-  // Grab the file straight from the GitHub release link. Try the API's exact
-  // asset URL first, then the version-exact download link as backup.
+  setButtons(true);
+  // GitHub API asset links serve metadata as JSON unless asked for bytes.
   const urls = [];
   if (asset && asset.url) urls.push(asset.url);
   urls.push(directUrl(info.tag, file));
-  flashNote('Downloading FernNote ' + info.tag + '…', true);
+  updateStatus('Downloading FernNote ' + info.tag + '…', true);
   let buf = null, lastErr = '';
   for (const u of urls) {
     try {
-      const r = await fetch(u, { cache: 'no-store', redirect: 'follow' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const b = await r.arrayBuffer();
-      const want = (asset && asset.size) || 0;
-      const minOk = want > 0 ? Math.max(100000, Math.floor(want * 0.9)) : 100000;
-      if (!b || b.byteLength < minOk) throw new Error('too small (' + (b ? b.byteLength : 0) + ' bytes)');
-      buf = b;
+      buf = await fetchUpdateFile(u, (asset && asset.size) || 0, (got, total) => {
+        updateStatus(total > 0
+          ? `Downloading FernNote ${info.tag}… ${Math.floor(got / total * 100)}%`
+          : `Downloading FernNote ${info.tag}… ${Math.round(got / 1024)} KB`, false);
+      });
       break;
     } catch (e) {
-      lastErr = String((e && e.message) || e).slice(0, 60);
+      lastErr = String((e && e.message) || e).slice(0, 80);
     }
   }
   if (!buf) {
-    openUrl(directUrl(info.tag, file), 'Download failed' + (lastErr ? ' (' + lastErr + ')' : '') + ' — opened the file link instead');
+    setButtons(false);
+    updateStatus('Download failed' + (lastErr ? ' (' + lastErr + ')' : '') + ' — check your connection, then press Update again. Nothing was opened in your browser.', true);
     return;
   }
-  flashNote('Downloaded — installing, FernNote will restart', true);
+  updateStatus('Checking the download…', false);
+  try {
+    await verifyUpdateHash(info.tag, file, buf);
+  } catch (e) {
+    setButtons(false);
+    updateStatus('Download failed verification (' + String((e && e.message) || e).slice(0, 80) + ') — deleted, nothing installed. Press Update to try again.', true);
+    return;
+  }
+  updateStatus('Installing — FernNote will restart itself, nothing else to click.', true);
   try {
     await stageAndRelaunchUpdate(file, buf);
   } catch (e) {
-    openUrl(directUrl(info.tag, file), 'Install failed — opened the file link instead');
+    setButtons(false);
+    updateStatus('Install failed (' + String((e && e.message) || e).slice(0, 80) + ') — press Update to try again. Nothing was opened in your browser.', true);
   }
+}
+
+// One status line for the whole update: modal body while it is open,
+// toast always (the modal closes right before the app exits).
+function updateStatus(text, toast) {
+  try {
+    const b = $('updateBody');
+    if (b && !$('updateModal').classList.contains('hidden')) b.textContent = text;
+  } catch (e) { /* modal shut — toast carries it */ }
+  if (toast) { try { flashNote(text, true); } catch (e) {} }
+}
+
+async function fetchUpdateFile(url, wantSize, onProgress) {
+  const r = await fetch(url, { headers: { 'Accept': 'application/octet-stream' }, cache: 'no-store', redirect: 'follow' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const total = Number(r.headers.get('content-length')) || wantSize || 0;
+  const minOk = wantSize > 0 ? Math.max(100000, Math.floor(wantSize * 0.9)) : 100000;
+  if (r.body && typeof r.body.getReader === 'function') {
+    const reader = r.body.getReader();
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) { parts.push(value); got += value.byteLength || value.length || 0; }
+      try { onProgress(got, total); } catch (e) {}
+    }
+    try { if (reader.cancel) await reader.cancel(); } catch (e) {}
+    let len = 0;
+    for (const p of parts) len += p.byteLength || p.length || 0;
+    if (len < minOk) throw new Error('too small (' + len + ' bytes)');
+    const out = new Uint8Array(len);
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.byteLength || p.length || 0; }
+    return out.buffer;
+  }
+  const b = await r.arrayBuffer();
+  if (!b || b.byteLength < minOk) throw new Error('too small (' + (b ? b.byteLength : 0) + ' bytes)');
+  try { onProgress(b.byteLength, total || b.byteLength); } catch (e) {}
+  return b;
+}
+
+// Best-effort integrity check against the release's SHA256SUMS.txt.
+// A mismatch aborts the install; an unreachable sums file does not block
+// (a flaky network shouldn't brick updates — the size check still applies).
+async function verifyUpdateHash(tag, file, buf) {
+  let sums = '';
+  try {
+    const r = await fetch('https://github.com/Gold0W/FernNote/releases/download/' + tag + '/SHA256SUMS.txt', { cache: 'no-store', redirect: 'follow' });
+    if (!r.ok) return;
+    sums = await r.text();
+  } catch (e) { return; }
+  let want = null;
+  for (const line of String(sums).split('\n')) {
+    const m = line.trim().match(/^([0-9a-fA-F]{64})\s+(.+)$/);
+    if (m && m[2].trim() === file) { want = m[1].toLowerCase(); break; }
+  }
+  if (!want) return;
+  let hex = '';
+  try {
+    const d = await crypto.subtle.digest('SHA-256', buf);
+    hex = [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return; }
+  if (hex !== want) throw new Error('hash mismatch');
 }
 
 async function installDir() {
@@ -5646,11 +5723,11 @@ async function stageAndRelaunchUpdate(fileName, buf) {
   const appDir = await installDir();
   if (!appDir) {
     // Last resort: leave the installer where the user can find it.
+    // No browser, no folder popup — just the exact path in a toast.
     let dl = tmp;
     try { dl = await NL.os.getPath('download'); } catch (e) {}
     try { await NL.filesystem.writeBinaryFile(dl + sep + fileName, buf); } catch (e) {}
-    flashNote('Update downloaded to your Downloads folder — unzip it over the app, then relaunch', true);
-    try { if (NL.os.open) NL.os.open(dl); } catch (e) {}
+    updateStatus('Update saved as ' + dl + sep + fileName + ' — unzip it over the app folder, then relaunch.', true);
     return;
   }
   const cands = plat === 'Windows' ? ['FernNote.exe', 'PlainNotes.exe', 'plainnotes-win_x64.exe'] : ['fernnote', 'plainnotes', 'plainnotes-linux_x64'];
@@ -7476,8 +7553,9 @@ async function boot() {
   });
   $('updateNow').addEventListener('click', () => {
     const info = updateInfoCache;
-    closeModals();
-    if (info) runUpdate(info);
+    if (!info) { closeModals(); return; }
+    // Modal stays open with live progress; the app exits on success.
+    runUpdate(info);
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModals));
 
