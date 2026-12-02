@@ -12,9 +12,9 @@ Built with AI assistance — see the note at the bottom.
 1. Download the file for your computer from the
    [releases page](https://github.com/Gold0W/FernNote/releases) —
    **ignore the "Source code" files at the bottom, those are for developers.**
-   You want `FernNote-win64.zip` (Windows) or
-   `FernNote-linux-x64.tar.gz` (Linux). On a locked-down school laptop,
-   grab `FernNote-web.zip` instead — no `.exe`, see below.
+   You want `FernNote-win64.zip` (Windows),
+   `FernNote-linux-x64.tar.gz` (Linux), or `FernNote-web.zip`
+   (runs from `index.html` in a browser — no install, no `.exe`).
 2. Unzip it anywhere you like.
 3. Double-click **FernNote.exe** (Windows) or **Start-FernNote.sh**
    (Linux). That is the whole install — no setup, no admin rights, no
@@ -23,23 +23,6 @@ Built with AI assistance — see the note at the bottom.
 First launch needs a web view: ships with Windows 10/11; on Linux install
 WebKit2GTK first (e.g. `sudo apt install libwebkit2gtk-4.1-0`). Everything
 is stored on your computer; sync is peer-to-peer.
-
-## School laptop says it can't open this?
-
-That warning ("Windows protected your PC" / "not allowed on this device")
-is not about FernNote being unsafe — it appears because the app is
-**unsigned**: no big-company certificate, so SmartScreen and school policies
-treat every fresh `.exe` as suspicious. Three ways through:
-
-1. **Easiest: use the web version.** Download `FernNote-web.zip`, unzip,
-   double-click `index.html`. No install, no `.exe`, nothing to block.
-   Notes live in that browser on that machine. (It can't see notes from
-   the desktop app — copy text across if you use both.)
-2. **On your own PC: unblock it once.** Right-click `FernNote.exe` →
-   Properties → check **Unblock** → OK. Or on the blue warning click
-   **More info → Run anyway**. Windows remembers after the first run.
-3. **For school IT:** every release ships `SHA256SUMS.txt` with hashes of
-   all three downloads — they can allowlist by hash.
 
 <details>
 <summary>Running from source (developers)</summary>
@@ -152,8 +135,8 @@ The icon is hand-built: `scripts/make_icon.py` regenerates
   no conflicts, no locks). A wrong or missing room password silently puts you
   in a separate empty room — double-check the full invite.
 - Pasting code asks first; pasting inside a code block never asks.
-- The own-relay setup covers your network. Friends behind strict
-  school/office NATs may still need a TURN relay (wired for, not bundled).
+- The own-relay setup covers your network. Friends behind strict NATs
+  may still need a TURN relay (wired for, not bundled).
 
 ## A note on how this was built
 
