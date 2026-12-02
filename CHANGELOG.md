@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3 — bug hunt
+- Wheel scrolls app panels again instead of dying on the locked pager
+- Space can no longer flash the spread back open mid-close
+- Start buttons release keyboard focus so Space never double-toggles a match
+
 ## 1.5.2 — OpenFern polish
 - OpenFern is v1.1.2 now — stamped on the folded cover and the spread mark
 - Pong paddle answers Up/Down and W/S only, no mouse

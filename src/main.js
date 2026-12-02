@@ -7479,6 +7479,7 @@ const FERN_APPS = {};
       }
     }
     goBtn.addEventListener('click', () => {
+      try { goBtn.blur(); } catch (e) {}
       if (!alive) {
         if (over) reset();
         alive = true; paused = false; over = false;
@@ -7695,6 +7696,7 @@ const FERN_APPS = {};
       raf = requestAnimationFrame(loop);
     }
     goBtn.addEventListener('click', () => {
+      try { goBtn.blur(); } catch (e) {}
       if (over) {
         me = 0; cpu = 0; meEl.textContent = '0'; cpuEl.textContent = '0';
         over = false; serving = true; py = H / 2; cy = H / 2;
@@ -8090,7 +8092,7 @@ function openBook() {
   bookSkip = () => {
     try {
       const m = $('bookModal');
-      if (!m || m.classList.contains('hidden') || !bookRaf) { bookSkip = null; return; }
+      if (!m || m.classList.contains('hidden') || !bookRaf || bookClosing) { if (!bookRaf) bookSkip = null; return; }
       try { cancelAnimationFrame(bookRaf); } catch (err) {}
       bookRaf = 0;
       pose(1);
@@ -8556,6 +8558,7 @@ async function boot() {
     try {
       if (!e.target || !e.target.closest || !e.target.closest('#book')) return;
       if (!e.deltaY) return;
+      if (fernApp) return; // panels scroll natively while an app is open
       e.preventDefault();
       fernGo(fernScreen + (e.deltaY > 0 ? 1 : -1));
     } catch (err) { /* wheel paging is best-effort */ }
