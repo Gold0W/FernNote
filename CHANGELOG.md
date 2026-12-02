@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.6.0 — OpenFern polish
+## 1.5.2 — OpenFern polish
+- OpenFern is v1.1.2 now — stamped on the folded cover and the spread mark
+- Pong paddle answers Up/Down and W/S only, no mouse
 - Hand-drawn app icons (diary, paddles, palette, snake); the spine sprig stays on the paper behind the tiles and headers
 - Snake runs 1x/2x/3x plus a custom 0.5–5x speed, grows eyes that look where it goes, and hunts on checkered ground
 - Pong paddle follows the mouse from the title screen and answers touch too

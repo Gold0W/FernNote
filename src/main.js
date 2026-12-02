@@ -6946,7 +6946,7 @@ function closeModals() {
 // respectful. A timeout snaps the end pose shut if frames ever starve.
 // OpenFern: the book spread's own identity + version. Bump when the spread
 // design changes; the marks on the paper and the folded cover follow it.
-const OPENFERN_VER = 'v1';
+const OPENFERN_VER = 'v1.1.2';
 // OpenFern home screen: phone-like pages of apps, 3 across x 5 down per
 // book half (slot indices row-major 0..14). The two spine-top cells (left
 // slot 2, right slot 0) stay empty — the fern lives there. To add a page,
@@ -7531,7 +7531,7 @@ const FERN_APPS = {};
     const meta = loadMeta();
     let raf = 0, running = false, paused = false, serving = true, over = false;
     let me = 0, cpu = 0, aiErr = 0;
-    let py = H / 2, cy = H / 2, mouseY = null;
+    let py = H / 2, cy = H / 2;
     const keys = {};
     const ball = { x: W / 2, y: H / 2, vx: 0, vy: 0 };
     let ac = null;
@@ -7544,7 +7544,7 @@ const FERN_APPS = {};
     cv.className = 'fern-canvas fern-pong';
     cv.setAttribute('aria-label', 'Pong table');
     wrap.appendChild(cv);
-    wrap.appendChild(fernEl('div', 'fern-hint', 'Mouse steers your paddle · W/S or Up/Down too'));
+    wrap.appendChild(fernEl('div', 'fern-hint', 'Up/Down or W/S steers your paddle'));
     if (L) L.appendChild(wrap);
     const ctx = cv.getContext('2d');
     const panel = fernPanel('Pong', 'pong');
@@ -7617,8 +7617,7 @@ const FERN_APPS = {};
     }
     function step() {
       if (!running || paused) return;
-      // player: mouse first, keys nudge
-      if (mouseY != null) py += (mouseY - py) * 0.35;
+      // player: Up/Down or W/S only
       if (keys.up) py -= 4.2;
       if (keys.down) py += 4.2;
       py = Math.max(PH / 2, Math.min(H - PH / 2, py));
@@ -7722,15 +7721,6 @@ const FERN_APPS = {};
       else if (over) goBtn.click();
       else if (serving) serve(Math.random() < 0.5 ? -1 : 1);
     });
-    cv.addEventListener('pointermove', (e) => {
-      try {
-        const r = cv.getBoundingClientRect();
-        const y = (e.clientY - r.top) / r.height * H;
-        if (!running && !over) { py = Math.max(PH / 2, Math.min(H - PH / 2, y)); draw(); }
-        else mouseY = y;
-      } catch (err) {}
-    });
-    cv.addEventListener('mouseleave', () => { mouseY = null; });
     function onKey(e) {
       try {
         const t = e.target;
