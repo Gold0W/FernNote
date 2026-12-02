@@ -268,23 +268,33 @@
       </div>
     </div>
     <div id="bookModal" class="modal book-modal hidden">
-      <div class="book" id="book">
-        <div class="book-back" id="bookBack"></div>
-        <div class="book-inner" id="bookInner">
+      <div class="book-stage">
+        <button id="fernPrev" class="fern-arrow" title="Previous page">‹</button>
+        <div class="book" id="book">
+          <div class="book-back" id="bookBack"></div>
+          <div class="book-inner" id="bookInner">
           <div class="book-pages book-pages-right">
             <div class="book-page"><div class="book-edition" id="bookSpreadMark">OpenFern v1</div></div>
+            <div class="screen-apps" id="screenBase"></div>
           </div>
           <div class="book-fern" id="bookFern" aria-hidden="true"><svg viewBox="0 0 512 512"><line x1="256" y1="313" x2="256" y2="171" stroke="#1C4634" stroke-width="24" stroke-linecap="round"/><ellipse cx="196" cy="199" rx="46" ry="16" fill="#2E8258" transform="rotate(-38 196 199)"/><ellipse cx="316" cy="157" rx="46" ry="16" fill="#2E8258" transform="rotate(38 316 157)"/><ellipse cx="256" cy="115" rx="42" ry="15" fill="#3A9158" transform="rotate(90 256 115)"/></svg></div>
           <div class="book-leaf" id="bookLeaf">
-            <div class="book-leaf-front"></div>
+            <div class="book-leaf-front"><div class="screen-apps" id="screenL"></div></div>
             <div class="book-leaf-back">
               <img src="./icon.png" alt="" />
               <div class="book-title">OpenFern</div>
               <div class="book-ver" id="bookVer">v1</div>
             </div>
           </div>
+          <div class="book-leaf-right" id="bookLeafR">
+            <div class="book-leaf-right-front"><div class="screen-apps" id="screenRFront"></div></div>
+            <div class="book-leaf-right-back"><div class="screen-apps" id="screenRBack"></div></div>
+          </div>
         </div>
+        </div>
+        <button id="fernNext" class="fern-arrow" title="Next page">›</button>
       </div>
+      <div class="fern-page" id="fernPage">1/2</div>
     </div>
     <div id="trashModal" class="modal wide hidden">
       <div class="modal-head"><span>Trash</span><button class="tool modal-x" data-close title="Close">×</button></div>

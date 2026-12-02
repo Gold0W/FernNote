@@ -6936,6 +6936,141 @@ function closeModals() {
 // OpenFern: the book spread's own identity + version. Bump when the spread
 // design changes; the marks on the paper and the folded cover follow it.
 const OPENFERN_VER = 'v1';
+// OpenFern home screen: phone-like pages of apps, 3 across x 5 down per
+// book half (slot indices row-major 0..14). The two spine-top cells (left
+// slot 2, right slot 0) stay empty — the fern lives there. To add a page,
+// push another {left:[],right:[]} entry; the 1/2 indicator follows the
+// array length on its own. To add an app, push {slot, name, glyph, bg}.
+const OPENFERN_SCREENS = [
+  { left: [{ slot: 0, name: 'Test', glyph: 'T', bg: 'linear-gradient(135deg,#3A9158,#1C4634)' }], right: [] },
+  { left: [], right: [] },
+];
+const FERN_REST_LYING = 'rotateY(-180deg) translateZ(2px)';
+let fernScreen = 0;
+let fernTurning = false;
+function fernScreenData(i) {
+  return OPENFERN_SCREENS[i] || { left: [], right: [] };
+}
+function renderFernHalf(box, apps) {
+  if (!box) return;
+  box.innerHTML = '';
+  for (const a of (apps || [])) {
+    if (!a || a.slot == null) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fapp';
+    b.style.gridRow = (Math.floor(a.slot / 3) + 1) + '';
+    b.style.gridColumn = ((a.slot % 3) + 1) + '';
+    b.title = a.name || 'App';
+    const ic = document.createElement('span');
+    ic.className = 'fapp-icon';
+    ic.textContent = a.glyph || '?';
+    if (a.bg) { try { ic.style.background = a.bg; } catch (e) {} }
+    const lb = document.createElement('span');
+    lb.className = 'fapp-label';
+    lb.textContent = a.name || 'App';
+    b.appendChild(ic);
+    b.appendChild(lb);
+    b.addEventListener('click', () => {
+      try { flashNote((a.name || 'Test') + ' app — tell me what this one should open', true); } catch (e) {}
+    });
+    box.appendChild(b);
+  }
+}
+function renderFernIndicator() {
+  try { if ($('fernPage')) $('fernPage').textContent = (fernScreen + 1) + '/' + OPENFERN_SCREENS.length; } catch (e) {}
+  try {
+    if ($('fernPrev')) $('fernPrev').classList.toggle('dim', fernScreen <= 0);
+    if ($('fernNext')) $('fernNext').classList.toggle('dim', fernScreen >= OPENFERN_SCREENS.length - 1);
+  } catch (e) {}
+}
+// Static pose for the current screen: even screens rest leaf-flat, odd
+// screens rest leaf-lying-left. Used for instant jumps and as the boot pose.
+function poseFernRest() {
+  const j = fernScreen, s = fernScreenData(j);
+  const leafR = $('bookLeafR');
+  renderFernHalf($('screenBase'), s.right);
+  if (j % 2 === 0) {
+    renderFernHalf($('screenL'), s.left);
+    renderFernHalf($('screenRFront'), s.right);
+    const nx = OPENFERN_SCREENS[j + 1];
+    renderFernHalf($('screenRBack'), nx ? nx.left : []);
+    if (leafR) leafR.style.transform = '';
+  } else {
+    const pv = fernScreenData(j - 1);
+    renderFernHalf($('screenL'), pv.left);
+    renderFernHalf($('screenRFront'), s.right);
+    renderFernHalf($('screenRBack'), s.left);
+    if (leafR) leafR.style.transform = FERN_REST_LYING;
+  }
+  try { if ($('bookFern')) $('bookFern').style.opacity = ''; } catch (e) {}
+  renderFernIndicator();
+}
+// Turn one screen forward/back with a real page-turn: the right leaf swings
+// around the spine, destination inked on faces the viewer can't see yet, so
+// nothing ever pops. Both directions animate (0→-180 and back).
+function fernGo(target) {
+  target = Math.max(0, Math.min(OPENFERN_SCREENS.length - 1, target));
+  const modal = $('bookModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  if (target === fernScreen || fernTurning || bookRaf || bookClosing) return;
+  const leafR = $('bookLeafR'), fern = $('bookFern');
+  const S = (i) => fernScreenData(i);
+  if (bookMotionCalm() && !bookAnimForced()) {
+    fernScreen = target;
+    poseFernRest();
+    return;
+  }
+  if (!leafR) { fernScreen = target; poseFernRest(); return; }
+  fernTurning = true;
+  const fromFlat = (fernScreen % 2 === 0);
+  if (fromFlat) {
+    // leaf flat on the right covering the base: both faces hidden, safe to ink
+    try { renderFernHalf($('screenRBack'), S(target).left); } catch (e) {}
+    try { renderFernHalf($('screenBase'), S(target).right); } catch (e) {}
+  } else {
+    // leaf lying left: its front faces down and the left half is covered
+    try { renderFernHalf($('screenRFront'), S(target).right); } catch (e) {}
+    try { renderFernHalf($('screenL'), S(target).left); } catch (e) {}
+  }
+  const fromAngle = fromFlat ? 0 : -180;
+  const toAngle = fromFlat ? -180 : 0;
+  const DUR = 650;
+  const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
+  let t0 = 0, raf = 0;
+  const setFern = (p) => {
+    try { if (fern) fern.style.opacity = String(Math.min(1, Math.abs(2 * p - 1) * 1.4)); } catch (e) {}
+  };
+  const step = (now) => {
+    if (!t0) t0 = now;
+    const p = Math.min((now - t0) / DUR, 1);
+    const e = ease(p);
+    try { leafR.style.transform = 'rotateY(' + (fromAngle + (toAngle - fromAngle) * e) + 'deg)'; } catch (err) {}
+    setFern(p);
+    if (p < 1 && fernTurning) raf = requestAnimationFrame(step);
+    else {
+      raf = 0; fernTurning = false;
+      try { if (fern) fern.style.opacity = ''; } catch (err) {}
+      fernScreen = target;
+      if (fromFlat) {
+        // leaf now lies left covering the left half: file the old left under it,
+        // and lift the leaf 2px so the coplanar paper layers paint in order
+        try { renderFernHalf($('screenL'), S(Math.max(0, target - 1)).left); } catch (err) {}
+        try { if (leafR) leafR.style.transform = FERN_REST_LYING; } catch (err) {}
+      }
+      renderFernIndicator();
+    }
+  };
+  raf = requestAnimationFrame(step);
+  // Frames can starve on throttled pages — never trap the pager mid-turn.
+  setTimeout(() => {
+    if (!fernTurning) return;
+    try { cancelAnimationFrame(raf); } catch (e) {}
+    raf = 0; fernTurning = false;
+    fernScreen = target;
+    poseFernRest();
+  }, DUR + 1500);
+}
 let bookRaf = 0;
 let bookClosing = false;
 function bookMotionCalm() {
@@ -7003,6 +7138,15 @@ function closeBook() {
   if (!modal || modal.classList.contains('hidden')) { closeModals(); return; }
   if (bookClosing) { closeModals(); return; }
   if (bookMotionCalm() && !bookAnimForced()) { closeModals(); return; }
+  // Fold from the canonical open spread: paging may have left the right
+  // leaf lying left, so snap back to screen 0 first (one frame, then fold).
+  try {
+    if (fernScreen !== 0) { fernScreen = 0; poseFernRest(); }
+    else {
+      const lr = $('bookLeafR');
+      if (lr && /-180/.test(String(lr.style.transform || ''))) poseFernRest();
+    }
+  } catch (e) { /* fold proceeds regardless */ }
   const leaf = $('bookLeaf'), inner = $('bookInner'), back = $('bookBack'), fern = $('bookFern');
   if (!leaf || !inner) { closeModals(); return; }
   bookClosing = true;
@@ -7412,6 +7556,16 @@ async function boot() {
   $('toolSearch').addEventListener('click', () => $('search').focus());
   $('toolNew').addEventListener('click', () => createNote(null, false));
   $('brandBook').addEventListener('click', openBook);
+  $('fernPrev').addEventListener('click', () => fernGo(fernScreen - 1));
+  $('fernNext').addEventListener('click', () => fernGo(fernScreen + 1));
+  $('bookModal').addEventListener('wheel', (e) => {
+    try {
+      if (!e.target || !e.target.closest || !e.target.closest('#book')) return;
+      if (!e.deltaY) return;
+      e.preventDefault();
+      fernGo(fernScreen + (e.deltaY > 0 ? 1 : -1));
+    } catch (err) { /* wheel paging is best-effort */ }
+  }, { passive: false });
   $('toolFolder').addEventListener('click', newFolder);
   $('splitToggle').addEventListener('click', () => {
     if (splitId) closeSplit();
@@ -7777,6 +7931,14 @@ async function boot() {
   // open it from the status bar whenever you want it.
   try { localStorage.setItem(MP_KEY, '0'); } catch (e) { /* fresh boot, panel shut */ }
   setRightbar(false);
+  try {
+    const s0 = fernScreenData(0), s1 = fernScreenData(1);
+    renderFernHalf($('screenL'), s0.left);
+    renderFernHalf($('screenBase'), s0.right);
+    renderFernHalf($('screenRFront'), s0.right);
+    renderFernHalf($('screenRBack'), s1.left);
+    renderFernIndicator();
+  } catch (e) { /* home screen renders on first open at the latest */ }
   // Safety net: a backdrop with no visible modal is always a bug — hide it.
   setInterval(() => {
     try {

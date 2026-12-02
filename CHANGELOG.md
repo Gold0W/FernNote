@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 — OpenFern home screen
+- The spread is a phone-like home screen: 3×5 app grids per half, starting with a Test app
+- Turn pages three ways — scroll wheel, side arrows, or the 1/2 indicator counts along — with a real leaf-turn animation in both directions
+
 ## 1.3.14 — clean OpenFern cover
 - The folded cover shows only the icon, the OpenFern name, and its version — title, app version, and tagline are gone
 

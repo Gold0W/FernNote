@@ -55,7 +55,7 @@ it). Never ship with a raw `vite build` — it wipes app storage.
 - Find it — tags, search, split view for two notes at once, history diffs
 - Move it — explorer Copy / Cut / Paste for notes and folders, drag-and-drop still works
 - Never lose work — Trash (30 days), version history, auto-backups every 5 min
-- Opens like a book (OpenFern v1) — click the logo top-left, blurred backdrop, left page unfolds from the middle
+- Opens like a book (OpenFern v1): home screen with app pages, unfold animation, blur-click to close
 - Write together — P2P rooms with password, live cursors, no accounts, no cloud
 - Stays yours — notes live on your machine; friends connect through one shared relay you run
 - Keeps itself updated from GitHub releases — downloads and installs inside the app, no browser needed
