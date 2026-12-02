@@ -760,11 +760,18 @@ async function restoreTrashEntry(id) {
 }
 async function deleteTrashEntryForever(id) {
   const entry = trashOf().find((e) => e.id === id);
+  if (!entry) { flashNote('Already gone from Trash', true); return; }
+  const ok = await confirmDialog({
+    title: 'Delete forever?',
+    body: `"${(entry.title || 'item').slice(0, 60)}" will be destroyed for good. This cannot be undone.`,
+    ok: 'Delete'
+  });
+  if (!ok) return;
   trashDrop(id);
   await persist();
   try { renderSettingsContent(); } catch (e) { /* settings closed */ }
   try { renderTrashModal(); } catch (e) { /* trash window closed */ }
-  flashNote(entry ? `"${entry.title || 'item'}" deleted forever` : 'Deleted forever', true);
+  flashNote(`"${entry.title || 'item'}" deleted forever`, true);
 }
 async function emptyTrash() {
   const t = trashOf();

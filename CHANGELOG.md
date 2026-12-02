@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.6 — trash safety + hunt verification
+- Deleting a Trash entry forever now asks first — it used to destroy on one click with no undo
+- Verified end to end this round: diff LCS, undo/redo wiring, version dedupe, search filter, appearance apply, confirm dialog both ways, full trash round-trip
+
 ## 1.5.5 — split-view redirect
 - Opening the active note in split view always picks the other note instead of showing the same note twice
 
