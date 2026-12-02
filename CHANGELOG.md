@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.4 — close/open race guard
+- The open animation's starvation guard can't fire into a newer close fold anymore (it reopened the book mid-close); open and close now carry generation tags
+- Pong's Space serve picks a random side like every other serve
+
 ## 1.5.3 — bug hunt
 - Wheel scrolls app panels again instead of dying on the locked pager
 - Space can no longer flash the spread back open mid-close

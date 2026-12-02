@@ -7730,7 +7730,7 @@ const FERN_APPS = {};
         const k = e.key;
         if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); keys.up = true; }
         else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); keys.down = true; }
-        else if (k === ' ') { e.preventDefault(); if (!over) { if (!running) goBtn.click(); else if (serving) serve(1); } else goBtn.click(); }
+        else if (k === ' ') { e.preventDefault(); if (!over) { if (!running) goBtn.click(); else if (serving) serve(Math.random() < 0.5 ? -1 : 1); } else goBtn.click(); }
       } catch (err) {}
     }
     function onKeyUp(e) {
@@ -8048,6 +8048,7 @@ function fernGo(target) {
 let bookRaf = 0;
 let bookClosing = false;
 let bookSkip = null;
+let bookAnimSeq = 0;
 function bookMotionCalm() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -8113,8 +8114,11 @@ function openBook() {
   };
   bookRaf = requestAnimationFrame(step);
   // Frames can starve on throttled pages — never leave the book folded.
+  // The generation tag keeps a late guard from firing into a newer
+  // animation (e.g. a close fold that reused the raf slot).
+  const mySeq = ++bookAnimSeq;
   setTimeout(() => {
-    if (!bookRaf) return;
+    if (!bookRaf || bookAnimSeq !== mySeq || bookClosing) return;
     try { cancelAnimationFrame(bookRaf); } catch (e) {}
     bookRaf = 0;
     bookSkip = null;
@@ -8145,6 +8149,7 @@ function closeBook() {
   try { if ($('bookModal')) $('bookModal').classList.add('book-leaving'); } catch (e) {}
   try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
   bookRaf = 0;
+  bookAnimSeq++;
   // Start from wherever the spread is (usually fully open).
   let from = 1;
   try {
@@ -8173,9 +8178,11 @@ function closeBook() {
   };
   try { bookRaf = requestAnimationFrame(step); }
   catch (e) { bookClosing = false; closeModals(); return; }
-  // Frames can starve on throttled pages — never trap the user in the book.
+  // Same generation rule as the open guard: a reopened unfold must not be
+  // mistaken for this fold, and vice versa.
+  const mySeq = bookAnimSeq;
   setTimeout(() => {
-    if (!bookClosing) return;
+    if (!bookClosing || bookAnimSeq !== mySeq) return;
     try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
     bookRaf = 0; bookClosing = false;
     try { closeModals(); } catch (e) {}
