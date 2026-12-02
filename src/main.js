@@ -4376,7 +4376,7 @@ function destroySplit() {
 async function openSplit(id) {
   const note = byId(id) || byId(activeId);
   if (!note) { flashNote('Open a note first', true); return; }
-  if (note.id === activeId && !splitId) {
+  if (note.id === activeId) {
     // Same note twice is pointless: pick the most recent other tab instead.
     const other = openTabs.map(byId).filter((n) => n && n.id !== activeId).pop() || notes.filter((n) => n.id !== activeId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
     if (!other) { flashNote('Open a second note first — split needs two notes', true); return; }

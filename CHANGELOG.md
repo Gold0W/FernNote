@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.5 — split-view redirect
+- Opening the active note in split view always picks the other note instead of showing the same note twice
+
 ## 1.5.4 — close/open race guard
 - The open animation's starvation guard can't fire into a newer close fold anymore (it reopened the book mid-close); open and close now carry generation tags
 - Pong's Space serve picks a random side like every other serve
