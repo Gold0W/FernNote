@@ -6915,6 +6915,8 @@ function closeModals() {
     bookClosing = false;
     stopFernApp();
     fernApp = null;
+    bookSkip = null; fernTransSkip = null;
+    try { const mb = $('bookModal'); if (mb) mb.classList.remove('book-leaving'); } catch (e) {}
     try {
       if ($('fernPrev')) $('fernPrev').style.display = '';
       if ($('fernNext')) $('fernNext').style.display = '';
@@ -6950,12 +6952,36 @@ const OPENFERN_VER = 'v1';
 // slot 2, right slot 0) stay empty — the fern lives there. To add a page,
 // push another {left:[],right:[]} entry; the 1/2 indicator follows the
 // array length on its own. To add an app, push {slot, name, glyph, bg}.
+const FERN_ICON_SVG = {
+  diary: '<svg viewBox="0 0 24 24" fill="none" stroke="#f3ecdd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18"/><path d="M10 8.5h5M10 12h5M10 15.5h3"/></svg>',
+  pong: '<svg viewBox="0 0 24 24" fill="none" stroke="#f3ecdd" stroke-width="2" stroke-linecap="round"><path d="M6 4v16"/><path d="M18 7v10"/><path d="M12 3v4M12 9v2M12 13v2M12 17v4" stroke-dasharray="1.5 1.8"/><circle cx="10" cy="12" r="1.4" fill="#f3ecdd" stroke="none"/></svg>',
+  paint: '<svg viewBox="0 0 24 24" fill="none" stroke="#f3ecdd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1 1.4-2.2-.7-1.2-.1-2.8 1.4-2.8H17a4 4 0 0 0 4-4c0-4.9-4-9-9-9z"/><circle cx="8" cy="10" r="1.2" fill="#f3ecdd" stroke="none"/><circle cx="12" cy="7.8" r="1.2" fill="#f3ecdd" stroke="none"/><circle cx="15.8" cy="10" r="1.2" fill="#f3ecdd" stroke="none"/></svg>',
+  snake: '<svg viewBox="0 0 24 24" fill="none" stroke="#f3ecdd" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 19H14a3 3 0 0 0 0-6h-4.5a3 3 0 0 1 0-6H17"/><circle cx="18.2" cy="7" r="1.1" fill="#f3ecdd" stroke="none"/></svg>'
+};
+// Greenhouse ghost: the spine-top sprig lives inside each paper half now, so
+// it always paints above the paper and below the tiles and panel rows.
+// Left halves hang it off the right edge, right halves off the left edge;
+// the paper's own overflow clips it exactly at the spine.
+const FERN_GHOST_SVG = '<svg viewBox="0 0 512 512"><line x1="256" y1="313" x2="256" y2="171" stroke="#1C4634" stroke-width="24" stroke-linecap="round"/><ellipse cx="196" cy="199" rx="46" ry="16" fill="#2E8258" transform="rotate(-38 196 199)"/><ellipse cx="316" cy="157" rx="46" ry="16" fill="#2E8258" transform="rotate(38 316 157)"/><ellipse cx="256" cy="115" rx="42" ry="15" fill="#3A9158" transform="rotate(90 256 115)"/></svg>';
+function fernGhost(side) {
+  const g = fernEl('div', 'fern-ghost ' + (side === 'right' ? 'gright' : 'gleft'));
+  g.setAttribute('aria-hidden', 'true');
+  try { g.innerHTML = FERN_GHOST_SVG; } catch (e) {}
+  return g;
+}
+function fernSideOf(box) {
+  try {
+    const id = box && box.id;
+    if (id === 'screenBase' || id === 'screenRFront') return 'right';
+  } catch (e) {}
+  return 'left';
+}
 const OPENFERN_SCREENS = [
   { left: [
-    { slot: 0, id: 'diary', name: 'Diary', glyph: 'D', bg: 'linear-gradient(135deg,#8A6FB8,#4A3670)' },
-    { slot: 1, id: 'pong', name: 'Pong', glyph: 'P', bg: 'linear-gradient(135deg,#3A3A3F,#101012)' },
-    { slot: 3, id: 'paint', name: 'Paint', glyph: '🎨', bg: 'linear-gradient(135deg,#3A9158,#1C4634)' },
-    { slot: 4, id: 'snake', name: 'Snake', glyph: 'S', bg: 'linear-gradient(135deg,#7A9B2D,#3F5A12)' },
+    { slot: 0, id: 'diary', name: 'Diary', icon: FERN_ICON_SVG.diary, bg: 'linear-gradient(135deg,#8A6FB8,#4A3670)' },
+    { slot: 1, id: 'pong', name: 'Pong', icon: FERN_ICON_SVG.pong, bg: 'linear-gradient(135deg,#3A3A3F,#101012)' },
+    { slot: 3, id: 'paint', name: 'Paint', icon: FERN_ICON_SVG.paint, bg: 'linear-gradient(135deg,#3A9158,#1C4634)' },
+    { slot: 4, id: 'snake', name: 'Snake', icon: FERN_ICON_SVG.snake, bg: 'linear-gradient(135deg,#7A9B2D,#3F5A12)' },
   ], right: [] },
   { left: [], right: [] },
 ];
@@ -6968,6 +6994,7 @@ function fernScreenData(i) {
 function renderFernHalf(box, apps) {
   if (!box) return;
   box.innerHTML = '';
+  try { box.appendChild(fernGhost(fernSideOf(box))); } catch (e) {}
   for (const a of (apps || [])) {
     if (!a || a.slot == null) continue;
     const b = document.createElement('button');
@@ -6978,7 +7005,8 @@ function renderFernHalf(box, apps) {
     b.title = a.name || 'App';
     const ic = document.createElement('span');
     ic.className = 'fapp-icon';
-    ic.textContent = a.glyph || '?';
+    if (a.icon) { try { ic.innerHTML = a.icon; } catch (e) { ic.textContent = a.glyph || '?'; } }
+    else ic.textContent = a.glyph || '?';
     if (a.bg) { try { ic.style.background = a.bg; } catch (e) {} }
     const lb = document.createElement('span');
     lb.className = 'fapp-label';
@@ -7031,6 +7059,7 @@ function poseFernRest() {
 // nothing ever pops. Both directions animate (0→-180 and back).
 let fernApp = null;
 let fernAppCleanup = null;
+let fernTransSkip = null;
 function stopFernApp() {
   try { if (fernAppCleanup) fernAppCleanup(); } catch (e) {}
   fernAppCleanup = null;
@@ -7054,6 +7083,7 @@ function fernPanel(title, appId) {
   head.appendChild(back);
   head.appendChild(fernEl('div', 'fern-ptitle', title));
   box.appendChild(head);
+  try { box.insertBefore(fernGhost('right'), head); } catch (e) {}
   box.dataset.app = appId;
   return box;
 }
@@ -7063,7 +7093,7 @@ function paintFernPanel(panel) {
     if (b) { b.innerHTML = ''; b.appendChild(panel); }
   } catch (e) { /* panel paints on next open at the latest */ }
 }
-function openFernApp(id) {
+function openFernAppNow(id) {
   if (!id || !FERN_APPS[id]) return;
   stopFernApp();
   fernApp = id;
@@ -7077,8 +7107,80 @@ function openFernApp(id) {
   try { FERN_APPS[id].open(); }
   catch (e) { try { closeFernApp(); } catch (err) {} }
 }
+// Opening a game turns the page itself: the right leaf swings left from the
+// spine, the spread swaps mid-turn, and the game is there when the leaf
+// lands. Space skips straight to the game. Reduced motion goes instant.
+function openFernApp(id) {
+  if (!id || !FERN_APPS[id]) return;
+  if (bookMotionCalm() && !bookAnimForced()) { openFernAppNow(id); return; }
+  const leafR = $('bookLeafR');
+  if (!leafR) { openFernAppNow(id); return; }
+  stopFernApp();
+  fernApp = id;
+  try {
+    if ($('fernPrev')) $('fernPrev').style.display = 'none';
+    if ($('fernNext')) $('fernNext').style.display = 'none';
+    if (leafR) { leafR.style.display = ''; leafR.style.transform = ''; }
+    if ($('fernPage')) $('fernPage').textContent = FERN_APPS[id].name;
+  } catch (e) {}
+  const DUR = 340;
+  const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
+  let t0 = 0, raf = 0, done = false, phase = 0;
+  function snapShut() {
+    if (phase === 0) {
+      try { FERN_APPS[id].open(); }
+      catch (e) { try { closeFernApp(); } catch (err) {} return false; }
+    }
+    try { if (leafR) leafR.style.transform = ''; } catch (e) {}
+    try { if (leafR) leafR.style.display = 'none'; } catch (e) {}
+    return true;
+  }
+  fernTransSkip = () => {
+    if (done) return;
+    done = true;
+    try { cancelAnimationFrame(raf); } catch (e) {}
+    if (snapShut()) fernTransSkip = null;
+  };
+  fernAppCleanup = () => {
+    if (!done) {
+      done = true;
+      try { cancelAnimationFrame(raf); } catch (e) {}
+      try { if (leafR) leafR.style.transform = ''; } catch (e) {}
+    }
+  };
+  function renderMid() {
+    try { FERN_APPS[id].open(); return true; }
+    catch (e) { try { closeFernApp(); } catch (err) {} return false; }
+  }
+  const step = (now) => {
+    if (done || fernApp !== id) return;
+    if (!t0) t0 = now;
+    const p = Math.min((now - t0) / DUR, 1);
+    const e = ease(p);
+    try { leafR.style.transform = 'rotateY(' + (phase === 0 ? -180 * e : -180 * (1 - e)) + 'deg)'; } catch (err) {}
+    if (p < 1) { raf = requestAnimationFrame(step); return; }
+    if (phase === 0) {
+      if (!renderMid()) return;
+      phase = 1; t0 = 0;
+      raf = requestAnimationFrame(step);
+    } else {
+      done = true;
+      try { if (leafR) leafR.style.display = 'none'; } catch (e) {}
+      try { if (leafR) leafR.style.transform = ''; } catch (e) {}
+      fernTransSkip = null;
+    }
+  };
+  raf = requestAnimationFrame(step);
+  setTimeout(() => {
+    if (done || fernApp !== id) return;
+    try { cancelAnimationFrame(raf); } catch (e) {}
+    done = true;
+    if (snapShut()) fernTransSkip = null;
+  }, DUR * 2 + 1500);
+}
 function closeFernApp() {
   stopFernApp();
+  fernTransSkip = null;
   fernApp = null;
   try {
     if ($('fernPrev')) $('fernPrev').style.display = '';
@@ -7125,6 +7227,7 @@ const FERN_APPS = {};
     const L = $('screenL');
     if (L) L.innerHTML = '';
     const wrap = fernEl('div', 'fern-leftwrap');
+    try { wrap.appendChild(fernGhost('left')); } catch (e) {}
     const date = fernEl('div', 'fern-val', '');
     const area = document.createElement('textarea');
     area.className = 'fern-diary';
@@ -7217,14 +7320,16 @@ const FERN_APPS = {};
 // ---- Snake: Nokia 1:1 — LCD on the left, score and speed on the right ----
 (function fernSnake() {
   const SKEY = 'plainnotes-snake-v1';
-  const SPEEDS = { slow: 150, normal: 105, fast: 75 };
+  const SNAKE_BASE_MS = 105;
   const COLS = 17, ROWS = 21, CELL = 14;
   const INK = '#0f380f', LCD = '#9bbc0f', LCD2 = '#8bac0f';
   function loadMeta() {
     try {
       const d = JSON.parse(localStorage.getItem(SKEY) || '{}');
-      return { hi: d.hi | 0, diff: SPEEDS[d.diff] ? d.diff : 'normal' };
-    } catch (e) { return { hi: 0, diff: 'normal' }; }
+      let sp = +d.speed;
+      if (!(sp >= 0.5 && sp <= 5)) sp = d.diff === 'slow' ? 0.75 : (d.diff === 'fast' ? 1.5 : 1);
+      return { hi: d.hi | 0, speed: sp };
+    } catch (e) { return { hi: 0, speed: 1 }; }
   }
   function saveMeta(m) { try { localStorage.setItem(SKEY, JSON.stringify(m)); } catch (e) {} }
   FERN_APPS.snake = { name: 'Snake', open() {
@@ -7234,6 +7339,7 @@ const FERN_APPS = {};
     const L = $('screenL');
     if (L) L.innerHTML = '';
     const wrap = fernEl('div', 'fern-leftwrap');
+    try { wrap.appendChild(fernGhost('left')); } catch (e) {}
     const cv = document.createElement('canvas');
     cv.width = COLS * CELL; cv.height = ROWS * CELL;
     cv.className = 'fern-canvas fern-lcd';
@@ -7257,22 +7363,41 @@ const FERN_APPS = {};
     panel.appendChild(hrow);
     panel.appendChild(fernEl('div', 'fern-lab', 'Speed'));
     const seg = fernEl('div', 'fern-seg');
-    ['slow', 'normal', 'fast'].forEach((v) => {
-      const b = fernEl('button', v === meta.diff ? 'on' : '', v[0].toUpperCase() + v.slice(1));
+    function paintSeg() { try { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.sp === meta.speed)); } catch (e) {} }
+    [1, 2, 3].forEach((v) => {
+      const b = fernEl('button', v === meta.speed ? 'on' : '', v + 'x');
       b.type = 'button';
+      b.dataset.sp = String(v);
       b.addEventListener('click', () => {
-        meta.diff = v; saveMeta(meta);
-        try { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } catch (e) {}
+        meta.speed = v; saveMeta(meta); paintSeg();
+        try { customSp.value = String(v); } catch (e) {}
         if (alive && !paused && !over) arm();
       });
       seg.appendChild(b);
     });
     panel.appendChild(seg);
+    const cusRow = fernEl('div', 'fern-row');
+    cusRow.appendChild(fernEl('div', 'fern-lab', 'Custom'));
+    const customSp = document.createElement('input');
+    customSp.type = 'number'; customSp.min = '0.5'; customSp.max = '5'; customSp.step = '0.5';
+    customSp.value = String(meta.speed);
+    customSp.className = 'fern-num';
+    customSp.title = 'Custom speed multiplier';
+    customSp.addEventListener('input', () => {
+      let v = parseFloat(customSp.value);
+      if (!(v >= 0.5 && v <= 5)) return;
+      v = Math.round(v * 2) / 2;
+      meta.speed = v; saveMeta(meta); paintSeg();
+      if (alive && !paused && !over) arm();
+    });
+    cusRow.appendChild(customSp);
+    cusRow.appendChild(fernEl('div', 'fern-hint', '0.5–5x'));
+    panel.appendChild(cusRow);
     const goBtn = fernEl('button', 'fern-btn', 'Start');
     goBtn.type = 'button';
     panel.appendChild(fernEl('div', 'fern-row')).appendChild(goBtn);
     panel.appendChild(fernEl('div', 'fern-hint', 'Eat to grow. Every 5 apples the crawl gets quicker.'));
-    function tickMs() { return Math.max(55, (SPEEDS[meta.diff] || 105) - Math.floor(apples / 5) * 6); }
+    function tickMs() { return Math.max(28, (SNAKE_BASE_MS - Math.floor(apples / 5) * 6) / (meta.speed || 1)); }
     function arm() { stop(); timer = setInterval(tick, tickMs()); }
     function stop() { if (timer) { try { clearInterval(timer); } catch (e) {} timer = 0; } }
     function reset() {
@@ -7318,7 +7443,9 @@ const FERN_APPS = {};
       ctx.fillStyle = LCD;
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.fillStyle = LCD2;
-      for (let y = 4; y < cv.height; y += 7) for (let x = 4; x < cv.width; x += 7) ctx.fillRect(x, y, 1, 1);
+      for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) {
+        if ((tx + ty) % 2) ctx.fillRect(tx * CELL, ty * CELL, CELL, CELL);
+      }
       if (apple && !over) {
         ctx.fillStyle = INK;
         ctx.fillRect(apple.x * CELL + 2, apple.y * CELL + 2, CELL - 4, CELL - 4);
@@ -7328,6 +7455,20 @@ const FERN_APPS = {};
         const pad = i === 0 ? 1 : 2;
         ctx.fillRect(sg.x * CELL + pad, sg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
       });
+      // Eyes on the head, looking where it is going.
+      try {
+        const hd = snake[0];
+        const px = dir.x, py = dir.y, qx = -py, qy = px;
+        const ccx = hd.x * CELL + CELL / 2 + px * 3, ccy = hd.y * CELL + CELL / 2 + py * 3;
+        ctx.fillStyle = LCD;
+        [3.4, -3.4].forEach((o) => {
+          ctx.fillRect(Math.round(ccx + qx * o - 2), Math.round(ccy + qy * o - 2), 4, 4);
+        });
+        ctx.fillStyle = INK;
+        [3.4, -3.4].forEach((o) => {
+          ctx.fillRect(Math.round(ccx + qx * o - 1 + px), Math.round(ccy + qy * o - 1 + py), 2, 2);
+        });
+      } catch (e) {}
       if (msg) {
         ctx.fillStyle = INK;
         ctx.textAlign = 'center';
@@ -7397,6 +7538,7 @@ const FERN_APPS = {};
     const L = $('screenL');
     if (L) L.innerHTML = '';
     const wrap = fernEl('div', 'fern-leftwrap');
+    try { wrap.appendChild(fernGhost('left')); } catch (e) {}
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     cv.className = 'fern-canvas fern-pong';
@@ -7580,10 +7722,12 @@ const FERN_APPS = {};
       else if (over) goBtn.click();
       else if (serving) serve(Math.random() < 0.5 ? -1 : 1);
     });
-    cv.addEventListener('mousemove', (e) => {
+    cv.addEventListener('pointermove', (e) => {
       try {
         const r = cv.getBoundingClientRect();
-        mouseY = (e.clientY - r.top) / r.height * H;
+        const y = (e.clientY - r.top) / r.height * H;
+        if (!running && !over) { py = Math.max(PH / 2, Math.min(H - PH / 2, y)); draw(); }
+        else mouseY = y;
       } catch (err) {}
     });
     cv.addEventListener('mouseleave', () => { mouseY = null; });
@@ -7631,6 +7775,7 @@ const FERN_APPS = {};
     const L = $('screenL');
     if (L) L.innerHTML = '';
     const wrap = fernEl('div', 'fern-leftwrap');
+    try { wrap.appendChild(fernGhost('left')); } catch (e) {}
     const stage = fernEl('div', 'fern-paintstage');
     const cv = document.createElement('canvas');
     cv.width = PW; cv.height = PH;
@@ -7910,6 +8055,7 @@ function fernGo(target) {
 }
 let bookRaf = 0;
 let bookClosing = false;
+let bookSkip = null;
 function bookMotionCalm() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -7918,6 +8064,7 @@ function bookAnimForced() {
 }
 function openBook() {
   openModal('book');
+  try { if ($('bookModal')) $('bookModal').classList.remove('book-leaving'); } catch (e) {}
   try { $('bookVer').textContent = OPENFERN_VER; } catch (e) { /* cover shows the OpenFern version */ }
   try { if ($('bookSpreadMark')) $('bookSpreadMark').textContent = 'OpenFern ' + OPENFERN_VER; } catch (e) { /* edition mark is decorative */ }
   try {
@@ -7950,6 +8097,16 @@ function openBook() {
   const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(Math.max(t, 0), 1));
   let t0 = 0;
   pose(0);
+  bookSkip = () => {
+    try {
+      const m = $('bookModal');
+      if (!m || m.classList.contains('hidden') || !bookRaf) { bookSkip = null; return; }
+      try { cancelAnimationFrame(bookRaf); } catch (err) {}
+      bookRaf = 0;
+      pose(1);
+    } catch (err) {}
+    bookSkip = null;
+  };
   const step = (now) => {
     if (!t0) t0 = now;
     const t = now - t0 - HOLD;
@@ -7960,7 +8117,7 @@ function openBook() {
     const p = Math.min(t / DUR, 1);
     pose(ease(p));
     if (p < 1) bookRaf = requestAnimationFrame(step);
-    else bookRaf = 0;
+    else { bookRaf = 0; bookSkip = null; }
   };
   bookRaf = requestAnimationFrame(step);
   // Frames can starve on throttled pages — never leave the book folded.
@@ -7968,6 +8125,7 @@ function openBook() {
     if (!bookRaf) return;
     try { cancelAnimationFrame(bookRaf); } catch (e) {}
     bookRaf = 0;
+    bookSkip = null;
     try { pose(1); } catch (e) {}
   }, HOLD + DUR + 1500);
 }
@@ -7992,6 +8150,7 @@ function closeBook() {
   const leaf = $('bookLeaf'), inner = $('bookInner'), back = $('bookBack'), fern = $('bookFern');
   if (!leaf || !inner) { closeModals(); return; }
   bookClosing = true;
+  try { if ($('bookModal')) $('bookModal').classList.add('book-leaving'); } catch (e) {}
   try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
   bookRaf = 0;
   // Start from wherever the spread is (usually fully open).
@@ -8526,6 +8685,22 @@ async function boot() {
         else if (k === 'v') { if (clipBoard && clipBoard.ids.length) { e.preventDefault(); pasteExplorerInto(defaultPasteFolder()); } }
       }
     }
+  });
+
+  // Space skips the book unfold and the game page-turn — never inside text,
+  // and never while a game owns Space itself (pong serves, snake pauses).
+  document.addEventListener('keydown', (e) => {
+    try {
+      if (!e || e.key !== ' ') return;
+      const t = e.target;
+      if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+      if (t && t.isContentEditable) return;
+      if (fernApp) return;
+      let skipped = false;
+      if (fernTransSkip) { try { fernTransSkip(); skipped = true; } catch (err) {} }
+      if (bookRaf && bookSkip) { try { bookSkip(); skipped = true; } catch (err) {} }
+      if (skipped && e.cancelable) e.preventDefault();
+    } catch (err) {}
   });
 
   $('rbCopy').addEventListener('click', async () => {

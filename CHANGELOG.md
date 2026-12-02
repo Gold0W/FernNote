@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — OpenFern polish
+- Hand-drawn app icons (diary, paddles, palette, snake); the spine sprig stays on the paper behind the tiles and headers
+- Snake runs 1x/2x/3x plus a custom 0.5–5x speed, grows eyes that look where it goes, and hunts on checkered ground
+- Pong paddle follows the mouse from the title screen and answers touch too
+- Games open with a right-to-left page turn; Esc always backs out; Space skips the unfold and the turn
+- The book rises from the bottom of the screen and sinks back down on close
+
 ## 1.5.0 — OpenFern apps
 - The book turns foldable: Diary, Pong, Paint, and Snake live on the home grid — game on the left leaf, stats and settings on the right
 - Diary keeps infinite dated pages (editor left, entries right); Pong plays 1972 rules to 7 with machine levels; Paint packs brush, eraser, fill, line, rect, oval, spray, undo, and PNG save; Snake is the Nokia classic with speeds and a best score
