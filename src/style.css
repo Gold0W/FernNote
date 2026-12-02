@@ -818,10 +818,55 @@ body.no-note #pasteBar { display: none; }
 .book-ver { font-size: 13px; font-weight: 700; color: #9db09f; letter-spacing: 1px; }
 /* OpenFern home screen: arrows flank the book, page count sits under it */
 .book-stage { display: flex; align-items: center; gap: 14px; }
-.fern-arrow { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(232, 217, 168, 0.35); background: rgba(20, 24, 20, 0.55); color: #e8d9a8; font-size: 22px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0 0 3px; }
-.fern-arrow:hover { background: rgba(52, 71, 58, 0.8); border-color: rgba(232, 217, 168, 0.6); }
-.fern-arrow.dim { opacity: 0.3; }
+.fern-arrow { flex-shrink: 0; width: 28px; background: none; border: 0; box-shadow: none; color: #e8d9a8; font-size: 34px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.fern-arrow:hover { background: none; border: 0; color: #fff7e0; }
+.fern-arrow.dim { opacity: 0.22; }
 .fern-page { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
+/* OpenFern apps: game left, stats/settings right — one live copy each */
+.fern-panel { position: absolute; inset: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fern-phead { display: flex; align-items: center; gap: 8px; }
+.fern-back { background: none; border: 0; color: #4a4438; font-size: 14px; font-weight: 800; cursor: pointer; padding: 2px 4px; white-space: nowrap; }
+.fern-back:hover { color: #1C4634; }
+.fern-ptitle { font-size: 15px; font-weight: 800; color: #2e2a22; letter-spacing: 0.4px; }
+.fern-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fern-lab { font-size: 11px; font-weight: 700; color: #6b6353; text-transform: uppercase; letter-spacing: 0.8px; }
+.fern-val { font-size: 13px; font-weight: 800; color: #2e2a22; font-variant-numeric: tabular-nums; }
+.fern-big { font-size: 26px; font-weight: 800; color: #2e2a22; font-variant-numeric: tabular-nums; }
+.fern-btn { background: #1C4634; color: #f3ecdd; border: 0; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.fern-btn:hover { filter: brightness(1.15); }
+.fern-btn.ghost { background: transparent; color: #1C4634; border: 1px solid #1C4634; }
+.fern-seg { display: flex; border: 1px solid #b9ad8f; border-radius: 8px; overflow: hidden; }
+.fern-seg button { background: transparent; border: 0; padding: 5px 10px; font-size: 12px; font-weight: 700; color: #6b6353; cursor: pointer; }
+.fern-seg button.on { background: #1C4634; color: #f3ecdd; }
+.fern-canvas { width: 100%; height: auto; display: block; border-radius: 6px; touch-action: none; }
+.fern-leftwrap { position: absolute; inset: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.fern-hint { font-size: 10px; color: #8a7a52; }
+/* Diary: transparent ink over the ruled paper, entries on the right */
+.fern-diary { flex: 1; background: transparent; border: 0; outline: none; resize: none; font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 34px; color: #2e2a22; min-height: 0; width: 100%; }
+.fern-entries { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; padding-bottom: 4px; }
+.fern-entry { position: relative; text-align: left; background: rgba(255, 255, 255, 0.35); border: 1px solid #c9bda0; border-radius: 8px; padding: 6px 30px 6px 8px; cursor: pointer; }
+.fern-entry.on { border-color: #1C4634; box-shadow: 0 0 0 1px #1C4634; }
+.fern-edate { font-size: 10px; font-weight: 800; color: #6b6353; }
+.fern-esnip { font-size: 12px; color: #2e2a22; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fern-edel { position: absolute; right: 6px; top: 6px; font-size: 13px; font-weight: 800; color: #8a6f5c; padding: 0 4px; }
+.fern-edel:hover { color: #a33; }
+.fern-btn:disabled { opacity: 0.35; cursor: default; }
+/* Snake: monochrome LCD, chunky pixels */
+.fern-lcd { background: #9bbc0f; border: 2px solid #0f380f; image-rendering: pixelated; }
+/* Pong: black table, white on black */
+.fern-pong { background: #000; border: 2px solid #26262c; }
+/* Paint: white sheet with a rubber-band overlay, tool chip rows */
+.fern-paintstage { position: relative; flex: 1; min-height: 0; }
+.fern-paint, .fern-paintov { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; }
+.fern-paint { background: #fff; border: 2px solid #26262c; cursor: crosshair; touch-action: none; }
+.fern-paintov { border: 2px solid transparent; pointer-events: none; }
+.fern-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.fern-tool { background: rgba(255, 255, 255, 0.4); border: 1px solid #b9ad8f; border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700; color: #4a4438; cursor: pointer; }
+.fern-tool.on { background: #1C4634; color: #f3ecdd; border-color: #1C4634; }
+.fern-swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.fern-sw { aspect-ratio: 1; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.35); cursor: pointer; padding: 0; min-width: 0; }
+.fern-sw.on { outline: 2px solid #1C4634; outline-offset: 1px; }
+.fern-swcustom { grid-column: span 10; width: 100%; height: 24px; border: 1px solid #b9ad8f; border-radius: 4px; padding: 0 2px; background: #fff; }
 /* right leaf: the page that turns for next/prev, hinged on the spine */
 .book-leaf-right { position: absolute; top: 0; left: 50%; bottom: 0; width: 50%; z-index: 7; transform-origin: left center; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
 .book-leaf-right-front, .book-leaf-right-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
@@ -845,7 +890,7 @@ body.no-note #pasteBar { display: none; }
   .book-title { font-size: 28px; }
   .book-leaf-back img { width: 104px; height: 104px; }
   .book-stage { gap: 8px; }
-  .fern-arrow { width: 32px; height: 32px; font-size: 18px; }
+  .fern-arrow { width: 24px; font-size: 26px; }
   .screen-apps { padding: 10px 10px; gap: 2px; }
   .fapp-icon { width: 34px; height: 34px; border-radius: 9px; font-size: 15px; }
   .fapp-label { font-size: 9px; }

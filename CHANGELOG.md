@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 — OpenFern apps
+- The book turns foldable: Diary, Pong, Paint, and Snake live on the home grid — game on the left leaf, stats and settings on the right
+- Diary keeps infinite dated pages (editor left, entries right); Pong plays 1972 rules to 7 with machine levels; Paint packs brush, eraser, fill, line, rect, oval, spray, undo, and PNG save; Snake is the Nokia classic with speeds and a best score
+- Page arrows are bare ‹ › now — no circles behind them
+
 ## 1.4.1 — cover folds over the front
 - Closing the book folds the green cover over the front of the pages again instead of sliding behind the paper
 

@@ -1,6 +1,6 @@
 {
   "applicationId": "js.neutralino.plainnotes",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "defaultMode": "window",
   "port": 0,
   "documentRoot": "/dist/",

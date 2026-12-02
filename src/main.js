@@ -6913,6 +6913,14 @@ function closeModals() {
     const b = $('book');
     if (b) b.classList.remove('open');
     bookClosing = false;
+    stopFernApp();
+    fernApp = null;
+    try {
+      if ($('fernPrev')) $('fernPrev').style.display = '';
+      if ($('fernNext')) $('fernNext').style.display = '';
+      if ($('bookLeafR')) $('bookLeafR').style.display = '';
+      if ($('bookFern')) $('bookFern').style.display = '';
+    } catch (e) { /* grid chrome restores with the modal */ }
     if (bookRaf) { try { cancelAnimationFrame(bookRaf); } catch (e) {} bookRaf = 0; }
     const lf = $('bookLeaf');
     if (lf) lf.style.transform = '';
@@ -6943,7 +6951,12 @@ const OPENFERN_VER = 'v1';
 // push another {left:[],right:[]} entry; the 1/2 indicator follows the
 // array length on its own. To add an app, push {slot, name, glyph, bg}.
 const OPENFERN_SCREENS = [
-  { left: [{ slot: 0, name: 'Test', glyph: 'T', bg: 'linear-gradient(135deg,#3A9158,#1C4634)' }], right: [] },
+  { left: [
+    { slot: 0, id: 'diary', name: 'Diary', glyph: 'D', bg: 'linear-gradient(135deg,#8A6FB8,#4A3670)' },
+    { slot: 1, id: 'pong', name: 'Pong', glyph: 'P', bg: 'linear-gradient(135deg,#3A3A3F,#101012)' },
+    { slot: 3, id: 'paint', name: 'Paint', glyph: '🎨', bg: 'linear-gradient(135deg,#3A9158,#1C4634)' },
+    { slot: 4, id: 'snake', name: 'Snake', glyph: 'S', bg: 'linear-gradient(135deg,#7A9B2D,#3F5A12)' },
+  ], right: [] },
   { left: [], right: [] },
 ];
 const FERN_REST_LYING = 'rotateY(-180deg) translateZ(2px)';
@@ -6973,7 +6986,7 @@ function renderFernHalf(box, apps) {
     b.appendChild(ic);
     b.appendChild(lb);
     b.addEventListener('click', () => {
-      try { flashNote((a.name || 'Test') + ' app — tell me what this one should open', true); } catch (e) {}
+      try { if (a.id) openFernApp(a.id); } catch (e) {}
     });
     box.appendChild(b);
   }
@@ -7007,14 +7020,837 @@ function poseFernRest() {
   try { if ($('bookFern')) $('bookFern').style.opacity = ''; } catch (e) {}
   renderFernIndicator();
 }
+// OpenFern apps: the spread turns foldable — the game lives on the left
+// leaf, stats and settings on the right. fernApp is null on the home grid,
+// else the open app id. Each app paints screenL (left) plus screenBase and
+// screenRFront (the right panel twice, so the resting page leaf agrees)
+// and returns a cleanup that stops its loops. Paging locks while an app
+// is open; Esc backs out to the grid first.
 // Turn one screen forward/back with a real page-turn: the right leaf swings
 // around the spine, destination inked on faces the viewer can't see yet, so
 // nothing ever pops. Both directions animate (0→-180 and back).
+let fernApp = null;
+let fernAppCleanup = null;
+function stopFernApp() {
+  try { if (fernAppCleanup) fernAppCleanup(); } catch (e) {}
+  fernAppCleanup = null;
+}
+function fernEl(tag, cls, text) {
+  const el = document.createElement(tag || 'div');
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+// Right-half panel shell: back button, title, then the app's rows. While
+// an app is open the turning leaf hides and the base half shows the panel,
+// so there is exactly one live copy of every control.
+function fernPanel(title, appId) {
+  const box = fernEl('div', 'fern-panel');
+  const head = fernEl('div', 'fern-phead');
+  const back = fernEl('button', 'fern-back', '‹ Apps');
+  back.type = 'button';
+  back.title = 'Back to apps';
+  back.addEventListener('click', () => { try { closeFernApp(); } catch (e) {} });
+  head.appendChild(back);
+  head.appendChild(fernEl('div', 'fern-ptitle', title));
+  box.appendChild(head);
+  box.dataset.app = appId;
+  return box;
+}
+function paintFernPanel(panel) {
+  try {
+    const b = $('screenBase');
+    if (b) { b.innerHTML = ''; b.appendChild(panel); }
+  } catch (e) { /* panel paints on next open at the latest */ }
+}
+function openFernApp(id) {
+  if (!id || !FERN_APPS[id]) return;
+  stopFernApp();
+  fernApp = id;
+  try {
+    if ($('fernPrev')) $('fernPrev').style.display = 'none';
+    if ($('fernNext')) $('fernNext').style.display = 'none';
+    if ($('bookLeafR')) $('bookLeafR').style.display = 'none';
+    if ($('bookFern')) $('bookFern').style.display = 'none';
+    if ($('fernPage')) $('fernPage').textContent = FERN_APPS[id].name;
+  } catch (e) {}
+  try { FERN_APPS[id].open(); }
+  catch (e) { try { closeFernApp(); } catch (err) {} }
+}
+function closeFernApp() {
+  stopFernApp();
+  fernApp = null;
+  try {
+    if ($('fernPrev')) $('fernPrev').style.display = '';
+    if ($('fernNext')) $('fernNext').style.display = '';
+    if ($('bookLeafR')) $('bookLeafR').style.display = '';
+    if ($('bookFern')) $('bookFern').style.display = '';
+  } catch (e) {}
+  try { poseFernRest(); } catch (e) {}
+}
+const FERN_APPS = {};
+// ---- Diary: infinite lined pages — editor on the left, entries right ----
+(function fernDiary() {
+  const DKEY = 'plainnotes-diary-v1';
+  function load() {
+    try {
+      const raw = localStorage.getItem(DKEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && Array.isArray(d.pages) && d.pages.length) {
+          const pages = d.pages.filter((p) => p && typeof p === 'object').map((p) => ({ t: +p.t || Date.now(), text: String(p.text || '') }));
+          if (pages.length) return { pages: pages.slice(-500), sel: Math.max(0, Math.min(d.sel | 0, pages.length - 1)) };
+        }
+      }
+    } catch (e) {}
+    return { pages: [{ t: Date.now(), text: '' }], sel: 0 };
+  }
+  function save(s) {
+    try { localStorage.setItem(DKEY, JSON.stringify({ pages: s.pages.slice(-500), sel: s.sel })); } catch (e) {}
+  }
+  function fmtDate(t) {
+    try {
+      const d = new Date(t);
+      return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return 'Page'; }
+  }
+  function snippet(t) {
+    const line = String(t || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || 'Empty page';
+    return line.length > 42 ? line.slice(0, 42) + '…' : line;
+  }
+  FERN_APPS.diary = { name: 'Diary', open() {
+    const s = load();
+    if (!s.pages.length) s.pages.push({ t: Date.now(), text: '' });
+    s.sel = Math.max(0, Math.min(s.sel, s.pages.length - 1));
+    const L = $('screenL');
+    if (L) L.innerHTML = '';
+    const wrap = fernEl('div', 'fern-leftwrap');
+    const date = fernEl('div', 'fern-val', '');
+    const area = document.createElement('textarea');
+    area.className = 'fern-diary';
+    area.placeholder = 'Dear diary…';
+    area.value = s.pages[s.sel].text;
+    area.setAttribute('aria-label', 'Diary page');
+    const foot = fernEl('div', 'fern-row');
+    const prev = fernEl('button', 'fern-btn ghost', '‹ Prev');
+    prev.type = 'button';
+    const count = fernEl('div', 'fern-val', '');
+    const next = fernEl('button', 'fern-btn ghost', 'Next ›');
+    next.type = 'button';
+    foot.appendChild(prev); foot.appendChild(count); foot.appendChild(next);
+    wrap.appendChild(date); wrap.appendChild(area); wrap.appendChild(foot);
+    if (L) L.appendChild(wrap);
+    const panel = fernPanel('Diary', 'diary');
+    const nrow = fernEl('div', 'fern-row');
+    const nbtn = fernEl('button', 'fern-btn', '+ New page');
+    nbtn.type = 'button';
+    nrow.appendChild(nbtn);
+    nrow.appendChild(fernEl('div', 'fern-hint', 'infinite — Next on the last page adds one'));
+    panel.appendChild(nrow);
+    panel.appendChild(fernEl('div', 'fern-lab', 'Entries'));
+    const list = fernEl('div', 'fern-entries');
+    panel.appendChild(list);
+    function render() {
+      const p = s.pages[s.sel];
+      date.textContent = fmtDate(p.t);
+      if (document.activeElement !== area && area.value !== p.text) area.value = p.text;
+      count.textContent = (s.sel + 1) + ' / ' + s.pages.length;
+      prev.disabled = s.sel <= 0;
+      renderList();
+    }
+    function renderList() {
+      const st = list.scrollTop;
+      list.innerHTML = '';
+      for (let i = s.pages.length - 1; i >= 0; i--) {
+        const p = s.pages[i];
+        const it = fernEl('button', 'fern-entry' + (i === s.sel ? ' on' : ''), '');
+        it.type = 'button';
+        it.appendChild(fernEl('div', 'fern-edate', fmtDate(p.t)));
+        it.appendChild(fernEl('div', 'fern-esnip', snippet(p.text)));
+        const del = fernEl('span', 'fern-edel', '×');
+        del.title = 'Delete page (tap twice)';
+        it.appendChild(del);
+        ((idx) => {
+          it.addEventListener('click', (ev) => {
+            try {
+              const hitDel = ev.target === del || (ev.target.classList && ev.target.classList.contains('fern-edel'));
+              if (hitDel) {
+                if (del.dataset.armed) {
+                  s.pages.splice(idx, 1);
+                  if (!s.pages.length) s.pages.push({ t: Date.now(), text: '' });
+                  s.sel = Math.max(0, Math.min(s.sel, s.pages.length - 1));
+                  save(s); render();
+                } else {
+                  del.dataset.armed = '1'; del.textContent = 'sure?';
+                  setTimeout(() => { try { delete del.dataset.armed; del.textContent = '×'; } catch (err) {} }, 2200);
+                }
+                return;
+              }
+              s.sel = idx; save(s); render(); area.focus();
+            } catch (e) {}
+          });
+        })(i);
+        list.appendChild(it);
+      }
+      list.scrollTop = st;
+    }
+    area.addEventListener('input', () => {
+      s.pages[s.sel].text = area.value;
+      save(s);
+      try {
+        const on = list.querySelector('.fern-entry.on .fern-esnip');
+        if (on) on.textContent = snippet(area.value);
+      } catch (e) {}
+    });
+    prev.addEventListener('click', () => { if (s.sel > 0) { s.sel--; save(s); render(); area.focus(); } });
+    next.addEventListener('click', () => {
+      if (s.sel < s.pages.length - 1) s.sel++;
+      else s.pages.push({ t: Date.now(), text: '' }), s.sel = s.pages.length - 1;
+      save(s); render(); area.focus();
+    });
+    nbtn.addEventListener('click', () => { s.pages.push({ t: Date.now(), text: '' }); s.sel = s.pages.length - 1; save(s); render(); area.focus(); });
+    paintFernPanel(panel);
+    render();
+    fernAppCleanup = () => { try { save(s); } catch (e) {} };
+  } };
+})();
+// ---- Snake: Nokia 1:1 — LCD on the left, score and speed on the right ----
+(function fernSnake() {
+  const SKEY = 'plainnotes-snake-v1';
+  const SPEEDS = { slow: 150, normal: 105, fast: 75 };
+  const COLS = 17, ROWS = 21, CELL = 14;
+  const INK = '#0f380f', LCD = '#9bbc0f', LCD2 = '#8bac0f';
+  function loadMeta() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SKEY) || '{}');
+      return { hi: d.hi | 0, diff: SPEEDS[d.diff] ? d.diff : 'normal' };
+    } catch (e) { return { hi: 0, diff: 'normal' }; }
+  }
+  function saveMeta(m) { try { localStorage.setItem(SKEY, JSON.stringify(m)); } catch (e) {} }
+  FERN_APPS.snake = { name: 'Snake', open() {
+    const meta = loadMeta();
+    let timer = 0, alive = false, paused = false, over = false;
+    let snake = [], dir = { x: 1, y: 0 }, ndir = dir, apple = null, score = 0, apples = 0;
+    const L = $('screenL');
+    if (L) L.innerHTML = '';
+    const wrap = fernEl('div', 'fern-leftwrap');
+    const cv = document.createElement('canvas');
+    cv.width = COLS * CELL; cv.height = ROWS * CELL;
+    cv.className = 'fern-canvas fern-lcd';
+    cv.setAttribute('aria-label', 'Snake screen');
+    wrap.appendChild(cv);
+    wrap.appendChild(fernEl('div', 'fern-hint', 'Arrows / WASD steer · Space pauses · walls kill'));
+    if (L) L.appendChild(wrap);
+    const ctx = cv.getContext('2d');
+    const panel = fernPanel('Snake', 'snake');
+    const srow = fernEl('div', 'fern-row');
+    srow.appendChild(fernEl('div', 'fern-lab', 'Score'));
+    const scoreEl = fernEl('div', 'fern-big', '0');
+    srow.appendChild(scoreEl);
+    const lvlEl = fernEl('div', 'fern-val', 'Lv 1');
+    srow.appendChild(lvlEl);
+    panel.appendChild(srow);
+    const hrow = fernEl('div', 'fern-row');
+    hrow.appendChild(fernEl('div', 'fern-lab', 'Best'));
+    const hiEl = fernEl('div', 'fern-val', String(meta.hi));
+    hrow.appendChild(hiEl);
+    panel.appendChild(hrow);
+    panel.appendChild(fernEl('div', 'fern-lab', 'Speed'));
+    const seg = fernEl('div', 'fern-seg');
+    ['slow', 'normal', 'fast'].forEach((v) => {
+      const b = fernEl('button', v === meta.diff ? 'on' : '', v[0].toUpperCase() + v.slice(1));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        meta.diff = v; saveMeta(meta);
+        try { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } catch (e) {}
+        if (alive && !paused && !over) arm();
+      });
+      seg.appendChild(b);
+    });
+    panel.appendChild(seg);
+    const goBtn = fernEl('button', 'fern-btn', 'Start');
+    goBtn.type = 'button';
+    panel.appendChild(fernEl('div', 'fern-row')).appendChild(goBtn);
+    panel.appendChild(fernEl('div', 'fern-hint', 'Eat to grow. Every 5 apples the crawl gets quicker.'));
+    function tickMs() { return Math.max(55, (SPEEDS[meta.diff] || 105) - Math.floor(apples / 5) * 6); }
+    function arm() { stop(); timer = setInterval(tick, tickMs()); }
+    function stop() { if (timer) { try { clearInterval(timer); } catch (e) {} timer = 0; } }
+    function reset() {
+      const cx = COLS >> 1, cy = ROWS >> 1;
+      snake = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }];
+      dir = { x: 1, y: 0 }; ndir = dir;
+      score = 0; apples = 0; over = false; paused = false;
+      placeApple();
+      scoreEl.textContent = '0';
+      lvlEl.textContent = 'Lv 1';
+      goBtn.textContent = 'Start';
+      draw('READY');
+    }
+    function placeApple() {
+      const seen = {};
+      snake.forEach((sg) => { seen[sg.x + ',' + sg.y] = 1; });
+      const free = [];
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!seen[x + ',' + y]) free.push({ x: x, y: y });
+      apple = free.length ? free[(Math.random() * free.length) | 0] : { x: 0, y: 0 };
+    }
+    function tick() {
+      if (paused || over || !alive) return;
+      dir = ndir;
+      const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+      if (h.x < 0 || h.y < 0 || h.x >= COLS || h.y >= ROWS || snake.some((sg) => sg.x === h.x && sg.y === h.y)) {
+        over = true; alive = false; stop();
+        if (score > meta.hi) { meta.hi = score; saveMeta(meta); hiEl.textContent = String(meta.hi); }
+        goBtn.textContent = 'Again';
+        draw('GAME OVER');
+        return;
+      }
+      snake.unshift(h);
+      if (h.x === apple.x && h.y === apple.y) {
+        score += 10; apples++;
+        scoreEl.textContent = String(score);
+        lvlEl.textContent = 'Lv ' + (1 + Math.floor(apples / 5));
+        placeApple();
+        arm();
+      } else snake.pop();
+      draw();
+    }
+    function draw(msg) {
+      ctx.fillStyle = LCD;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = LCD2;
+      for (let y = 4; y < cv.height; y += 7) for (let x = 4; x < cv.width; x += 7) ctx.fillRect(x, y, 1, 1);
+      if (apple && !over) {
+        ctx.fillStyle = INK;
+        ctx.fillRect(apple.x * CELL + 2, apple.y * CELL + 2, CELL - 4, CELL - 4);
+      }
+      ctx.fillStyle = INK;
+      snake.forEach((sg, i) => {
+        const pad = i === 0 ? 1 : 2;
+        ctx.fillRect(sg.x * CELL + pad, sg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
+      });
+      if (msg) {
+        ctx.fillStyle = INK;
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(msg, cv.width / 2, cv.height / 2 - 4);
+        ctx.font = '10px monospace';
+        ctx.fillText(over ? 'score ' + score : 'press Start', cv.width / 2, cv.height / 2 + 14);
+      }
+    }
+    goBtn.addEventListener('click', () => {
+      if (!alive) {
+        if (over) reset();
+        alive = true; paused = false; over = false;
+        goBtn.textContent = 'Pause';
+        arm(); draw();
+      } else {
+        paused = !paused;
+        goBtn.textContent = paused ? 'Resume' : 'Pause';
+        draw(paused ? 'PAUSED' : undefined);
+      }
+    });
+    function onKey(e) {
+      try {
+        const t = e.target;
+        if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+        const k = e.key;
+        const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+        if (map[k]) {
+          e.preventDefault();
+          const v = map[k];
+          if (v[0] !== -dir.x || v[1] !== -dir.y) ndir = { x: v[0], y: v[1] };
+          if (!alive && !over) goBtn.click();
+          return;
+        }
+        if (k === ' ') { e.preventDefault(); if (alive || over) goBtn.click(); }
+      } catch (err) {}
+    }
+    document.addEventListener('keydown', onKey);
+    paintFernPanel(panel);
+    reset();
+    fernAppCleanup = () => {
+      stop();
+      try { document.removeEventListener('keydown', onKey); } catch (e) {}
+    };
+  } };
+})();
+// ---- Pong, 1972 style: table left, score and machine level right ----
+(function fernPong() {
+  const PKEY = 'plainnotes-pong-v1';
+  const W = 300, H = 380, PW = 6, PH = 48, BS = 6, WIN = 7;
+  const AI = { easy: { sp: 1.7, err: 30 }, normal: { sp: 2.5, err: 15 }, hard: { sp: 3.4, err: 6 } };
+  function loadMeta() {
+    try {
+      const d = JSON.parse(localStorage.getItem(PKEY) || '{}');
+      return { w: d.w | 0, l: d.l | 0, diff: AI[d.diff] ? d.diff : 'normal', sound: d.sound !== false };
+    } catch (e) { return { w: 0, l: 0, diff: 'normal', sound: true }; }
+  }
+  function saveMeta(m) { try { localStorage.setItem(PKEY, JSON.stringify(m)); } catch (e) {} }
+  FERN_APPS.pong = { name: 'Pong', open() {
+    const meta = loadMeta();
+    let raf = 0, running = false, paused = false, serving = true, over = false;
+    let me = 0, cpu = 0, aiErr = 0;
+    let py = H / 2, cy = H / 2, mouseY = null;
+    const keys = {};
+    const ball = { x: W / 2, y: H / 2, vx: 0, vy: 0 };
+    let ac = null;
+    const L = $('screenL');
+    if (L) L.innerHTML = '';
+    const wrap = fernEl('div', 'fern-leftwrap');
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    cv.className = 'fern-canvas fern-pong';
+    cv.setAttribute('aria-label', 'Pong table');
+    wrap.appendChild(cv);
+    wrap.appendChild(fernEl('div', 'fern-hint', 'Mouse steers your paddle · W/S or Up/Down too'));
+    if (L) L.appendChild(wrap);
+    const ctx = cv.getContext('2d');
+    const panel = fernPanel('Pong', 'pong');
+    const srow = fernEl('div', 'fern-row');
+    srow.appendChild(fernEl('div', 'fern-lab', 'You'));
+    const meEl = fernEl('div', 'fern-big', '0');
+    srow.appendChild(meEl);
+    srow.appendChild(fernEl('div', 'fern-lab', 'CPU'));
+    const cpuEl = fernEl('div', 'fern-big', '0');
+    srow.appendChild(cpuEl);
+    panel.appendChild(srow);
+    const trow = fernEl('div', 'fern-row');
+    trow.appendChild(fernEl('div', 'fern-lab', 'Matches'));
+    const totEl = fernEl('div', 'fern-val', meta.w + 'W · ' + meta.l + 'L');
+    trow.appendChild(totEl);
+    panel.appendChild(trow);
+    panel.appendChild(fernEl('div', 'fern-lab', 'Machine'));
+    const seg = fernEl('div', 'fern-seg');
+    ['easy', 'normal', 'hard'].forEach((v) => {
+      const b = fernEl('button', v === meta.diff ? 'on' : '', v[0].toUpperCase() + v.slice(1));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        meta.diff = v; saveMeta(meta);
+        try { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } catch (e) {}
+      });
+      seg.appendChild(b);
+    });
+    panel.appendChild(seg);
+    const brow = fernEl('div', 'fern-row');
+    const goBtn = fernEl('button', 'fern-btn', 'Start');
+    goBtn.type = 'button';
+    const sndBtn = fernEl('button', 'fern-btn ghost', meta.sound ? 'Sound on' : 'Sound off');
+    sndBtn.type = 'button';
+    brow.appendChild(goBtn); brow.appendChild(sndBtn);
+    panel.appendChild(brow);
+    panel.appendChild(fernEl('div', 'fern-hint', 'First to ' + WIN + '. Click the table (or Space) to serve.'));
+    function beep(f, dur) {
+      if (!meta.sound) return;
+      try {
+        if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === 'suspended') ac.resume();
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'square'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.06, ac.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(); o.stop(ac.currentTime + dur);
+      } catch (e) {}
+    }
+    function serve(dirX) {
+      ball.x = W / 2; ball.y = H / 2;
+      const a = (Math.random() * 0.6 - 0.3);
+      ball.vx = 2.3 * dirX; ball.vy = 2.3 * a;
+      serving = false;
+    }
+    function point(won) {
+      if (won) { me++; meEl.textContent = String(me); }
+      else { cpu++; cpuEl.textContent = String(cpu); }
+      beep(220, 0.18);
+      if (me >= WIN || cpu >= WIN) {
+        over = true; running = false;
+        if (me >= WIN) { meta.w++; } else { meta.l++; }
+        saveMeta(meta);
+        totEl.textContent = meta.w + 'W · ' + meta.l + 'L';
+        goBtn.textContent = 'Again';
+        return;
+      }
+      serving = true;
+      setTimeout(() => { try { if (running && !over && serving) serve(Math.random() < 0.5 ? -1 : 1); } catch (e) {} }, 600);
+    }
+    function step() {
+      if (!running || paused) return;
+      // player: mouse first, keys nudge
+      if (mouseY != null) py += (mouseY - py) * 0.35;
+      if (keys.up) py -= 4.2;
+      if (keys.down) py += 4.2;
+      py = Math.max(PH / 2, Math.min(H - PH / 2, py));
+      // machine tracks with capped speed and a handicap
+      if (!serving && ball.vx > 0) {
+        const want = ball.y + aiErr;
+        const d = want - cy, cap = AI[meta.diff].sp;
+        cy += Math.max(-cap, Math.min(cap, d * 0.12));
+      } else {
+        cy += ((H / 2) - cy) * 0.05;
+      }
+      cy = Math.max(PH / 2, Math.min(H - PH / 2, cy));
+      if (!serving) {
+        ball.x += ball.vx; ball.y += ball.vy;
+        if (ball.y <= BS / 2) { ball.y = BS / 2; ball.vy = Math.abs(ball.vy); beep(520, 0.04); }
+        if (ball.y >= H - BS / 2) { ball.y = H - BS / 2; ball.vy = -Math.abs(ball.vy); beep(520, 0.04); }
+        // player paddle
+        if (ball.vx < 0 && ball.x - BS / 2 <= PW + 6 && ball.x > 4 && ball.y > py - PH / 2 - 2 && ball.y < py + PH / 2 + 2) {
+          const off = (ball.y - py) / (PH / 2);
+          const sp = Math.min(6, Math.hypot(ball.vx, ball.vy) * 1.03 + 0.06);
+          const ang = off * 0.9;
+          ball.vx = Math.cos(ang) * sp; ball.vy = Math.sin(ang) * sp;
+          ball.x = PW + 6 + BS / 2;
+          beep(660, 0.035);
+        }
+        // machine paddle
+        if (ball.vx > 0 && ball.x + BS / 2 >= W - PW - 6 && ball.x < W - 4 && ball.y > cy - PH / 2 - 2 && ball.y < cy + PH / 2 + 2) {
+          const off = (ball.y - cy) / (PH / 2);
+          const sp = Math.min(6, Math.hypot(ball.vx, ball.vy) * 1.03 + 0.06);
+          const ang = off * 0.9;
+          ball.vx = -Math.cos(ang) * sp; ball.vy = Math.sin(ang) * sp;
+          ball.x = W - PW - 6 - BS / 2;
+          beep(660, 0.035);
+        }
+        if (ball.x < -8) point(false);
+        else if (ball.x > W + 8) point(true);
+        if (!running && over) { draw(); return; }
+      }
+      draw();
+    }
+    function draw(msg) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#f5f5f5';
+      ctx.fillRect(6, py - PH / 2, PW, PH);
+      ctx.fillRect(W - 6 - PW, cy - PH / 2, PW, PH);
+      // dashed center
+      for (let y = 8; y < H; y += 18) ctx.fillRect(W / 2 - 1, y, 2, 9);
+      // big score
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 40px monospace';
+      ctx.fillText(String(me), W / 2 - 44, 52);
+      ctx.fillText(String(cpu), W / 2 + 44, 52);
+      if (!serving || over) {
+        ctx.fillRect(ball.x - BS / 2, ball.y - BS / 2, BS, BS);
+      } else if (!over) {
+        ctx.fillRect(ball.x - BS / 2, ball.y - BS / 2, BS, BS);
+      }
+      const label = msg || (!running && over ? (me >= WIN ? 'YOU WIN' : 'MACHINE WINS') : (!running ? 'PONG' : (serving ? 'click to serve' : (paused ? 'PAUSED' : null))));
+      if (label) {
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText(label, W / 2, H / 2 + (label === 'click to serve' || label === 'PAUSED' ? 40 : 5));
+        if (!running && !over) { ctx.font = '10px monospace'; ctx.fillText('first to ' + WIN, W / 2, H / 2 + 22); }
+        if (over) { ctx.font = '10px monospace'; ctx.fillText('click for a rematch', W / 2, H / 2 + 24); }
+      }
+    }
+    function loop() {
+      if (!running && !serving) return;
+      step();
+      if (running || serving) raf = requestAnimationFrame(loop);
+      else raf = 0;
+    }
+    function kick() {
+      if (raf) return;
+      raf = requestAnimationFrame(loop);
+    }
+    goBtn.addEventListener('click', () => {
+      if (over) {
+        me = 0; cpu = 0; meEl.textContent = '0'; cpuEl.textContent = '0';
+        over = false; serving = true; py = H / 2; cy = H / 2;
+        aiErr = (Math.random() * 2 - 1) * AI[meta.diff].err;
+      }
+      if (!running) {
+        running = true; paused = false;
+        goBtn.textContent = 'Pause';
+        aiErr = (Math.random() * 2 - 1) * AI[meta.diff].err;
+        if (serving) serve(Math.random() < 0.5 ? -1 : 1);
+        kick();
+      } else {
+        paused = !paused;
+        goBtn.textContent = paused ? 'Resume' : 'Pause';
+        draw();
+      }
+    });
+    sndBtn.addEventListener('click', () => {
+      meta.sound = !meta.sound; saveMeta(meta);
+      sndBtn.textContent = meta.sound ? 'Sound on' : 'Sound off';
+    });
+    cv.addEventListener('click', () => {
+      if (!running && !over) goBtn.click();
+      else if (over) goBtn.click();
+      else if (serving) serve(Math.random() < 0.5 ? -1 : 1);
+    });
+    cv.addEventListener('mousemove', (e) => {
+      try {
+        const r = cv.getBoundingClientRect();
+        mouseY = (e.clientY - r.top) / r.height * H;
+      } catch (err) {}
+    });
+    cv.addEventListener('mouseleave', () => { mouseY = null; });
+    function onKey(e) {
+      try {
+        const t = e.target;
+        if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+        const k = e.key;
+        if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); keys.up = true; }
+        else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); keys.down = true; }
+        else if (k === ' ') { e.preventDefault(); if (!over) { if (!running) goBtn.click(); else if (serving) serve(1); } else goBtn.click(); }
+      } catch (err) {}
+    }
+    function onKeyUp(e) {
+      try {
+        const k = e.key;
+        if (k === 'ArrowUp' || k === 'w' || k === 'W') keys.up = false;
+        else if (k === 'ArrowDown' || k === 's' || k === 'S') keys.down = false;
+      } catch (err) {}
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('keyup', onKeyUp);
+    paintFernPanel(panel);
+    draw();
+    fernAppCleanup = () => {
+      running = false;
+      try { if (raf) cancelAnimationFrame(raf); } catch (e) {}
+      raf = 0;
+      try { document.removeEventListener('keydown', onKey); } catch (e) {}
+      try { document.removeEventListener('keyup', onKeyUp); } catch (e) {}
+      try { if (ac) ac.close(); } catch (e) {}
+      ac = null;
+    };
+  } };
+})();
+// ---- Paint: MS Paint essentials — canvas left, tools right ----
+(function fernPaint() {
+  const PW = 300, PH = 330;
+  const COLORS = ['#000000', '#7f7f7f', '#880015', '#ed1c24', '#ff7f27', '#fff200', '#22b14c', '#00a2e8', '#3f48cc', '#a349a4', '#ffffff', '#c3c3c3', '#b97a57', '#ffaec9', '#ffc90e', '#efe4b0', '#b5e61d', '#99d9ea', '#7092be', '#c8bfe7'];
+  const SIZES = [2, 5, 10];
+  FERN_APPS.paint = { name: 'Paint', open() {
+    let tool = 'brush', color = '#000000', sizeIdx = 1;
+    let drawing = false, sx = 0, sy = 0, last = null;
+    const undo = [];
+    const L = $('screenL');
+    if (L) L.innerHTML = '';
+    const wrap = fernEl('div', 'fern-leftwrap');
+    const stage = fernEl('div', 'fern-paintstage');
+    const cv = document.createElement('canvas');
+    cv.width = PW; cv.height = PH;
+    cv.className = 'fern-paint';
+    cv.setAttribute('aria-label', 'Paint canvas');
+    const ov = document.createElement('canvas');
+    ov.width = PW; ov.height = PH;
+    ov.className = 'fern-paintov';
+    stage.appendChild(cv); stage.appendChild(ov);
+    wrap.appendChild(stage);
+    wrap.appendChild(fernEl('div', 'fern-hint', 'Draw on the left — tools live on the right'));
+    if (L) L.appendChild(wrap);
+    const ctx = cv.getContext('2d');
+    const octx = ov.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, PW, PH);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const panel = fernPanel('Paint', 'paint');
+    panel.appendChild(fernEl('div', 'fern-lab', 'Tools'));
+    const tools = fernEl('div', 'fern-tools');
+    const toolBtns = {};
+    [['brush', 'Brush'], ['eraser', 'Eraser'], ['fill', 'Fill'], ['line', 'Line'], ['rect', 'Rect'], ['oval', 'Oval'], ['spray', 'Spray']].forEach((pair) => {
+      const b = fernEl('button', 'fern-tool' + (pair[0] === tool ? ' on' : ''), pair[1]);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        tool = pair[0];
+        try { Object.keys(toolBtns).forEach((k) => toolBtns[k].classList.toggle('on', k === tool)); } catch (e) {}
+      });
+      toolBtns[pair[0]] = b; tools.appendChild(b);
+    });
+    panel.appendChild(tools);
+    panel.appendChild(fernEl('div', 'fern-lab', 'Colors'));
+    const sw = fernEl('div', 'fern-swatches');
+    const swBtns = [];
+    COLORS.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fern-sw' + (c === color ? ' on' : '');
+      b.style.background = c;
+      b.title = c;
+      b.addEventListener('click', () => {
+        color = c;
+        try {
+          swBtns.forEach((x) => x.classList.toggle('on', x === b));
+          custom.value = c;
+        } catch (e) {}
+      });
+      swBtns.push(b); sw.appendChild(b);
+    });
+    const custom = document.createElement('input');
+    custom.type = 'color'; custom.value = color;
+    custom.className = 'fern-swcustom'; custom.title = 'Custom color';
+    custom.addEventListener('input', () => {
+      color = custom.value;
+      try { swBtns.forEach((x) => x.classList.remove('on')); } catch (e) {}
+    });
+    sw.appendChild(custom);
+    panel.appendChild(sw);
+    panel.appendChild(fernEl('div', 'fern-lab', 'Size'));
+    const seg = fernEl('div', 'fern-seg');
+    ['Thin', 'Med', 'Thick'].forEach((label, i) => {
+      const b = fernEl('button', i === sizeIdx ? 'on' : '', label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        sizeIdx = i;
+        try { seg.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i)); } catch (e) {}
+      });
+      seg.appendChild(b);
+    });
+    panel.appendChild(seg);
+    const arow = fernEl('div', 'fern-row');
+    const undoBtn = fernEl('button', 'fern-btn ghost', 'Undo');
+    undoBtn.type = 'button';
+    const clearBtn = fernEl('button', 'fern-btn ghost', 'Clear');
+    clearBtn.type = 'button';
+    const saveBtn = fernEl('button', 'fern-btn', 'Save PNG');
+    saveBtn.type = 'button';
+    arow.appendChild(undoBtn); arow.appendChild(clearBtn); arow.appendChild(saveBtn);
+    panel.appendChild(arow);
+    panel.appendChild(fernEl('div', 'fern-hint', 'Save downloads a PNG of the canvas.'));
+    function pos(e) {
+      const r = cv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width * PW, y: (e.clientY - r.top) / r.height * PH };
+    }
+    function pushUndo() {
+      try {
+        undo.push(ctx.getImageData(0, 0, PW, PH));
+        if (undo.length > 20) undo.shift();
+      } catch (e) {}
+    }
+    function hexRGB(h) {
+      const m = /^#?([0-9a-f]{6})$/i.exec(h || '');
+      if (!m) return [0, 0, 0];
+      const n = parseInt(m[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function flood(x0, y0, hex) {
+      x0 |= 0; y0 |= 0;
+      if (x0 < 0 || y0 < 0 || x0 >= PW || y0 >= PH) return;
+      const frgb = hexRGB(hex), fr = frgb[0], fg = frgb[1], fb = frgb[2];
+      let img;
+      try { img = ctx.getImageData(0, 0, PW, PH); } catch (e) { return; }
+      const d = img.data;
+      const si = (y0 * PW + x0) * 4;
+      const tr = d[si], tg = d[si + 1], tb = d[si + 2], ta = d[si + 3];
+      if (tr === fr && tg === fg && tb === fb) return;
+      const match = (i) => Math.abs(d[i] - tr) + Math.abs(d[i + 1] - tg) + Math.abs(d[i + 2] - tb) < 96 && d[i + 3] === ta;
+      const stack = [[x0, y0]];
+      while (stack.length) {
+        const top = stack.pop(), x = top[0], y = top[1];
+        let nx = x;
+        while (nx >= 0 && match((y * PW + nx) * 4)) nx--;
+        nx++;
+        let up = false, down = false;
+        while (nx < PW && match((y * PW + nx) * 4)) {
+          const i = (y * PW + nx) * 4;
+          d[i] = fr; d[i + 1] = fg; d[i + 2] = fb; d[i + 3] = 255;
+          if (y > 0) {
+            const m2 = match(((y - 1) * PW + nx) * 4);
+            if (m2 && !up) { stack.push([nx, y - 1]); up = true; } else if (!m2) up = false;
+          }
+          if (y < PH - 1) {
+            const m2 = match(((y + 1) * PW + nx) * 4);
+            if (m2 && !down) { stack.push([nx, y + 1]); down = true; } else if (!m2) down = false;
+          }
+          nx++;
+        }
+      }
+      try { ctx.putImageData(img, 0, 0); } catch (e) {}
+    }
+    function traceShape(c, x, y, dash) {
+      c.strokeStyle = color; c.lineWidth = SIZES[sizeIdx];
+      if (dash) { try { c.setLineDash([5, 4]); } catch (e) {} }
+      c.beginPath();
+      if (tool === 'line') { c.moveTo(sx, sy); c.lineTo(x, y); }
+      else if (tool === 'rect') { c.rect(Math.min(sx, x), Math.min(sy, y), Math.abs(x - sx), Math.abs(y - sy)); }
+      else if (tool === 'oval') {
+        try { c.ellipse((sx + x) / 2, (sy + y) / 2, Math.abs(x - sx) / 2, Math.abs(y - sy) / 2, 0, 0, Math.PI * 2); }
+        catch (e) { c.rect(Math.min(sx, x), Math.min(sy, y), Math.abs(x - sx), Math.abs(y - sy)); }
+      }
+      c.stroke();
+      if (dash) { try { c.setLineDash([]); } catch (e) {} }
+    }
+    function sprayAt(x, y) {
+      const r = SIZES[sizeIdx] * 3 + 4;
+      ctx.fillStyle = color;
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, rr = Math.random() * r;
+        ctx.fillRect(x + Math.cos(a) * rr, y + Math.sin(a) * rr, 1.5, 1.5);
+      }
+    }
+    function dotLine(x0, y0, x1, y1, erase) {
+      ctx.strokeStyle = erase ? '#ffffff' : color;
+      ctx.lineWidth = erase ? SIZES[sizeIdx] * 3 + 2 : SIZES[sizeIdx];
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    cv.addEventListener('pointerdown', (e) => {
+      try {
+        e.preventDefault();
+        try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+        const p = pos(e);
+        if (tool === 'fill') { pushUndo(); flood(p.x, p.y, color); return; }
+        pushUndo();
+        drawing = true; sx = p.x; sy = p.y; last = p;
+        if (tool === 'brush') dotLine(p.x, p.y, p.x + 0.1, p.y + 0.1, false);
+        else if (tool === 'eraser') dotLine(p.x, p.y, p.x + 0.1, p.y + 0.1, true);
+        else if (tool === 'spray') sprayAt(p.x, p.y);
+      } catch (err) {}
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      try {
+        const p = pos(e);
+        if (tool === 'brush') { dotLine(last.x, last.y, p.x, p.y, false); last = p; }
+        else if (tool === 'eraser') { dotLine(last.x, last.y, p.x, p.y, true); last = p; }
+        else if (tool === 'spray') { sprayAt(p.x, p.y); last = p; }
+        else { octx.clearRect(0, 0, PW, PH); traceShape(octx, p.x, p.y, true); }
+      } catch (err) {}
+    });
+    function endStroke(e) {
+      if (!drawing) return;
+      drawing = false;
+      try {
+        if (tool === 'line' || tool === 'rect' || tool === 'oval') {
+          const p = pos(e);
+          octx.clearRect(0, 0, PW, PH);
+          traceShape(ctx, p.x, p.y, false);
+        }
+      } catch (err) {}
+    }
+    cv.addEventListener('pointerup', endStroke);
+    cv.addEventListener('pointercancel', () => { drawing = false; try { octx.clearRect(0, 0, PW, PH); } catch (e) {} });
+    undoBtn.addEventListener('click', () => {
+      try {
+        const prev = undo.pop();
+        if (prev) ctx.putImageData(prev, 0, 0);
+      } catch (e) {}
+    });
+    clearBtn.addEventListener('click', () => {
+      pushUndo();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, PW, PH);
+    });
+    saveBtn.addEventListener('click', () => {
+      try {
+        const a = document.createElement('a');
+        a.download = 'openfern-paint.png';
+        a.href = cv.toDataURL('image/png');
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { try { a.remove(); } catch (e) {} }, 500);
+      } catch (e) {}
+    });
+    paintFernPanel(panel);
+    fernAppCleanup = () => { drawing = false; };
+  } };
+})();
 function fernGo(target) {
   target = Math.max(0, Math.min(OPENFERN_SCREENS.length - 1, target));
   const modal = $('bookModal');
   if (!modal || modal.classList.contains('hidden')) return;
-  if (target === fernScreen || fernTurning || bookRaf || bookClosing) return;
+  if (fernApp || target === fernScreen || fernTurning || bookRaf || bookClosing) return;
   const leafR = $('bookLeafR'), fern = $('bookFern');
   const S = (i) => fernScreenData(i);
   if (bookMotionCalm() && !bookAnimForced()) {
@@ -7093,6 +7929,7 @@ function openBook() {
   try { if (bookRaf) cancelAnimationFrame(bookRaf); } catch (e) {}
   bookRaf = 0;
   bookClosing = false;
+  try { closeFernApp(); } catch (e) { /* every open starts on the grid */ }
   const pose = (e) => {
     // e: 0 = folded shut (cover on the right), 1 = full spread.
     try { leaf.style.transform = 'rotateY(' + (180 * (1 - e)) + 'deg)'; } catch (err) {}
@@ -7654,6 +8491,7 @@ async function boot() {
       hidePasteBar();
       closeLangList();
       if (confirmResolve) settleConfirm(false);
+      else if (fernApp) closeFernApp();
       else if ($('bookModal') && !$('bookModal').classList.contains('hidden')) closeBook();
       else closeModals();
       if (selection.kind && (selection.ids.length !== 1 || selection.ids[0] !== activeId)) {
