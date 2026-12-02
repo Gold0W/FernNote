@@ -6916,6 +6916,7 @@ function closeModals() {
     if (bookRaf) { try { cancelAnimationFrame(bookRaf); } catch (e) {} bookRaf = 0; }
     const lf = $('bookLeaf');
     if (lf) lf.style.transform = '';
+    try { if (lf) lf.style.zIndex = ''; } catch (e) { /* order resets with the modal */ }
     const bi = $('bookInner');
     if (bi) bi.style.transform = '';
     const bb = $('bookBack');
@@ -7095,6 +7096,10 @@ function openBook() {
   const pose = (e) => {
     // e: 0 = folded shut (cover on the right), 1 = full spread.
     try { leaf.style.transform = 'rotateY(' + (180 * (1 - e)) + 'deg)'; } catch (err) {}
+    // The paging leaf (z7) sits over the right half at rest: keep the folding
+    // cover above it for the whole swing so it folds over the FRONT, not
+    // behind the paper. Restores to natural order on the open spread.
+    try { leaf.style.zIndex = e >= 1 ? '' : '9'; } catch (err) {}
     try { inner.style.transform = e >= 1 ? '' : 'translateX(' + (-25 * (1 - e)) + '%)'; } catch (err) {}
     try { if (back) back.style.opacity = e <= 0 ? '0' : String(Math.min(1, e * 1.5)); } catch (err) {}
     try { if (fern) fern.style.opacity = e <= 0.55 ? '0' : String(Math.min(1, (e - 0.55) / 0.45)); } catch (err) {}
@@ -7161,6 +7166,9 @@ function closeBook() {
   from = Math.min(1, Math.max(0, from));
   const pose = (e) => {
     try { leaf.style.transform = 'rotateY(' + (180 * (1 - e)) + 'deg)'; } catch (err) {}
+    // Mirror of openBook: stay above the paging leaf so the cover folds over
+    // the FRONT of the pages. closeModals resets the order when hidden.
+    try { leaf.style.zIndex = '9'; } catch (err) {}
     try { inner.style.transform = e >= 1 ? '' : 'translateX(' + (-25 * (1 - e)) + '%)'; } catch (err) {}
     try { if (back) back.style.opacity = e <= 0 ? '0' : String(Math.min(1, e * 1.5)); } catch (err) {}
     try { if (fern) fern.style.opacity = e <= 0.55 ? '0' : String(Math.min(1, (e - 0.55) / 0.45)); } catch (err) {}

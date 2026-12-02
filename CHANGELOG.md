@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1 — cover folds over the front
+- Closing the book folds the green cover over the front of the pages again instead of sliding behind the paper
+
 ## 1.4.0 — OpenFern home screen
 - The spread is a phone-like home screen: 3×5 app grids per half, starting with a Test app
 - Turn pages three ways — scroll wheel, side arrows, or the 1/2 indicator counts along — with a real leaf-turn animation in both directions
