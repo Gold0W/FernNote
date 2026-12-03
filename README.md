@@ -13,16 +13,18 @@ Built with AI assistance — see the note at the bottom.
    [releases page](https://github.com/Gold0W/FernNote/releases) —
    **ignore the "Source code" files at the bottom, those are for developers.**
    You want `FernNote-win64.zip` (Windows),
-   `FernNote-linux-x64.tar.gz` (Linux), or `FernNote-web.zip`
-   (runs from `index.html` in a browser — no install, no `.exe`).
-2. Unzip it anywhere you like.
-3. Double-click **FernNote.exe** (Windows) or **Start-FernNote.sh**
-   (Linux). That is the whole install — no setup, no admin rights, no
-   account. Keep all the files in the folder together.
+   `FernNote-linux-x64.tar.gz` (Linux), or
+   `FernNote-mac-universal.tar.gz` (macOS, Apple Silicon + Intel).
+2. Unzip / untar it anywhere you like.
+3. Double-click **FernNote.exe** (Windows), **Start-FernNote.sh**
+   (Linux), or **Start-FernNote.command** (macOS). That is the whole
+   install — no setup, no admin rights, no account. Keep all the files
+   in the folder together.
 
-First launch needs a web view: ships with Windows 10/11; on Linux install
-WebKit2GTK first (e.g. `sudo apt install libwebkit2gtk-4.1-0`). Everything
-is stored on your computer; sync is peer-to-peer.
+First launch needs a web view: ships with Windows 10/11 and macOS; on
+Linux install WebKit2GTK first (e.g. `sudo apt install libwebkit2gtk-4.1-0`).
+macOS may refuse the unsigned app once — right-click it → Open, then open
+it normally. Everything is stored on your computer; sync is peer-to-peer.
 
 <details>
 <summary>Running from source (developers)</summary>

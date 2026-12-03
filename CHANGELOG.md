@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.7 — macOS joins, web retires
+- New `FernNote-mac-universal.tar.gz` (Apple Silicon + Intel): the main download now covers Windows, Linux, and macOS — no separate builds to hunt for
+- The web zip is gone from releases; the in-app updater now knows the mac asset too
+- macOS first launch: right-click → Open once past Gatekeeper, then double-click normally
+
 ## 1.5.6 — trash safety + hunt verification
 - Deleting a Trash entry forever now asks first — it used to destroy on one click with no undo
 - Verified end to end this round: diff LCS, undo/redo wiring, version dedupe, search filter, appearance apply, confirm dialog both ways, full trash round-trip

@@ -5602,11 +5602,11 @@ async function fetchLatestRelease() {
       tag: j.tag_name, version: cleanTag(j.tag_name),
       notes: typeof j.body === 'string' ? j.body.slice(0, 600) : '',
       pageUrl: j.html_url || 'https://github.com/Gold0W/FernNote/releases',
-      win: pick(/win.*\.zip$/i), lin: pick(/linux.*\.tar\.gz$/i)
+      win: pick(/win.*\.zip$/i), lin: pick(/linux.*\.tar\.gz$/i), mac: pick(/mac.*\.(tar\.gz|zip)$/i)
     };
   }
   if (j && typeof j.version === 'string') {
-    return { tag: 'v' + cleanTag(j.version), version: cleanTag(j.version), notes: '', pageUrl: j.url || '', win: null, lin: null };
+    return { tag: 'v' + cleanTag(j.version), version: cleanTag(j.version), notes: '', pageUrl: j.url || '', win: null, lin: null, mac: null };
   }
   throw new Error('bad feed');
 }
@@ -5693,12 +5693,13 @@ function currentPlatform() {
 
 async function runUpdate(info) {
   const fileFor = (plat) => plat === 'Windows' ? 'FernNote-win64.zip'
-    : plat === 'Linux' ? 'FernNote-linux-x64.tar.gz' : null;
+    : plat === 'Linux' ? 'FernNote-linux-x64.tar.gz'
+    : plat === 'Darwin' ? 'FernNote-mac-universal.tar.gz' : null;
   // Version-exact GitHub file link — needs no API metadata, survives renames
   // of nothing (names are fixed by make-release.cjs).
   const directUrl = (tag, file) => 'https://github.com/Gold0W/FernNote/releases/download/' + tag + '/' + file;
   // Browser fallback, used ONLY where the app physically cannot self-install:
-  // the web build and unknown platforms. Desktop failures retry in-app.
+  // unknown platforms and the browser itself. Desktop failures retry in-app.
   const openUrl = (url, why) => {
     if (!url) { updateStatus('No download for this build', true); return; }
     updateStatus(why || 'Opening the download…', true);
@@ -5716,7 +5717,7 @@ async function runUpdate(info) {
     openUrl(info && info.pageUrl, 'No automatic build for this system — opening downloads…');
     return;
   }
-  const asset = plat === 'Windows' ? info.win : info.lin;
+  const asset = plat === 'Windows' ? info.win : plat === 'Linux' ? info.lin : info.mac;
   if (!hasNeutralino()) { openUrl(directUrl(info.tag, file), 'Opening the file — replace the app folder with it'); return; }
   setButtons(true);
   // GitHub API asset links serve metadata as JSON unless asked for bytes.
