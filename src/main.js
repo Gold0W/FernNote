@@ -5694,7 +5694,7 @@ function currentPlatform() {
 async function runUpdate(info) {
   const fileFor = (plat) => plat === 'Windows' ? 'FernNote-win64.zip'
     : plat === 'Linux' ? 'FernNote-linux-x64.tar.gz'
-    : plat === 'Darwin' ? 'FernNote-mac-universal.tar.gz' : null;
+    : plat === 'Darwin' ? 'FernNote-mac.tar.gz' : null;
   // Version-exact GitHub file link — needs no API metadata, survives renames
   // of nothing (names are fixed by make-release.cjs).
   const directUrl = (tag, file) => 'https://github.com/Gold0W/FernNote/releases/download/' + tag + '/' + file;

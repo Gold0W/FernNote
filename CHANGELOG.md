@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.8 — simpler mac name
+- The mac download is now just `FernNote-mac.tar.gz` (same universal build inside); the updater follows the new name
+
 ## 1.5.7 — macOS joins, web retires
 - New `FernNote-mac-universal.tar.gz` (Apple Silicon + Intel): the main download now covers Windows, Linux, and macOS — no separate builds to hunt for
 - The web zip is gone from releases; the in-app updater now knows the mac asset too

@@ -1,6 +1,6 @@
 {
   "name": "plainnotes",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "description": "FernNote — a tiny local-first desktop notes app with realtime P2P collaboration",
   "main": "index.js",
   "scripts": {

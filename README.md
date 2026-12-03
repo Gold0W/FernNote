@@ -14,7 +14,7 @@ Built with AI assistance — see the note at the bottom.
    **ignore the "Source code" files at the bottom, those are for developers.**
    You want `FernNote-win64.zip` (Windows),
    `FernNote-linux-x64.tar.gz` (Linux), or
-   `FernNote-mac-universal.tar.gz` (macOS, Apple Silicon + Intel).
+   `FernNote-mac.tar.gz` (macOS, Apple Silicon + Intel).
 2. Unzip / untar it anywhere you like.
 3. Double-click **FernNote.exe** (Windows), **Start-FernNote.sh**
    (Linux), or **Start-FernNote.command** (macOS). That is the whole

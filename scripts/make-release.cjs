@@ -1,7 +1,7 @@
 // Packs share-ready releases: double-clickable app + everything it needs.
 // Usage: node scripts/make-release.cjs   (run AFTER node scripts/build-safe.cjs)
 // Output: release/FernNote-win64.zip + release/FernNote-linux-x64.tar.gz
-//   + release/FernNote-mac-universal.tar.gz
+//   + release/FernNote-mac.tar.gz
 //   (git-ignored, attach them to a GitHub release). Tarballs (not zips)
 //   are used for Linux/macOS because zip does not preserve the executable bit.
 const { execSync } = require('child_process');
@@ -182,7 +182,7 @@ fs.writeFileSync(
   path.join(macStage, 'Start-FernNote.command'),
   '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./fernnote "$@"\n'
 );
-const macTgz = path.join(root, 'release', 'FernNote-mac-universal.tar.gz');
+const macTgz = path.join(root, 'release', 'FernNote-mac.tar.gz');
 if (fs.existsSync(macTgz)) fs.rmSync(macTgz);
 const macPyfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fernnote-tar-')), 'mk.py');
 fs.writeFileSync(macPyfile, [
